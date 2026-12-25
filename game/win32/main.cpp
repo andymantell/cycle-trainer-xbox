@@ -335,7 +335,7 @@ int main(int argc, char** argv) {
         gPatchError = la.demo.patchError;
         gMeshError = la.demo.meshError;
         gBoles = la.demo.boles;
-        gPlantLight = la.demo.plantLight;
+        gPlantShader = la.demo.plantShader;
         renderer.patchesFirst = la.frames > 1;  // (they are asked for by the first frame, and drawn from the next)
         gForestFloor = la.demo.forestFloor;
         gSkyLight = la.demo.skyLight;

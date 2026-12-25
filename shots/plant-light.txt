@@ -1,9 +1,0 @@
-# The plants lit once a pixel against as they are drawn: the pictures should match. Delete before merging.
-pl-spring-once --bike mtb --mode rolling --biome spring --seed 5 --view first --s 1000 --frames 2 --plant-light once
-pl-spring-each --bike mtb --mode rolling --biome spring --seed 5 --view first --s 1000 --frames 2 --plant-light each
-pl-autumn-once --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1000 --frames 2 --plant-light once
-pl-autumn-each --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1000 --frames 2 --plant-light each
-pl-rainforest-once --bike mtb --mode rolling --biome rainforest --seed 6 --view first --s 1000 --frames 2 --plant-light once
-pl-rainforest-each --bike mtb --mode rolling --biome rainforest --seed 6 --view first --s 1000 --frames 2 --plant-light each
-pl-alpine-once --bike mtb --mode rolling --biome alpine --seed 3 --view first --s 1000 --frames 2 --plant-light once
-pl-alpine-each --bike mtb --mode rolling --biome alpine --seed 3 --view first --s 1000 --frames 2 --plant-light each

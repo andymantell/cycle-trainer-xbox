@@ -1062,7 +1062,7 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
 POut lit(VOut i, Grads g, POut o, Surface surf, float3 albedo, float3 n, float3 geomN, float trans, float nap, float metal,
          float shine, float mirrorK, bool plant, bool impostor, bool photo, float3 toCam, float dist);  // (after main)
 #endif
-#if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS) && !defined(PLANT_PASS)  // (water_ps, particle_ps, grass_ps and plant.hlsli's shaders have their own main, and the helpers above)
+#if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS) && !defined(PLANT_PASS)  // (water_ps, particle_ps, grass_ps and plant_ps shaders have their own main, and the helpers above)
 POut main(VOut i) {
   POut o;
   shaftAt = shadowDither(i.pos.xy);
@@ -1451,10 +1451,8 @@ POut main(VOut i) {
 #if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS)
 // A surface's light: the sun and what shades it, the sky and the ground's
 // bounce, the haze between. The one sum for all of the world but the grass
-// and the water, whether worked out as it is drawn (main) or for the plants
-// afterwards, once a pixel (plant_light_ps). It reads of i only its place on
-// screen and in the world, its colour (by night) and an impostor's size; o
-// brings the motion. shine and after: main's, 0 for a plant but the rider.
+// and the water, in main and in plant_ps. o brings the motion. shine and
+// after: main's, 0 for a plant but the rider.
 POut lit(VOut i, Grads g, POut o, Surface surf, float3 albedo, float3 n, float3 geomN, float trans, float nap, float metal,
          float shine, float mirrorK, bool plant, bool impostor, bool photo, float3 toCam, float dist) {
   float mirrorW = 0.0;  // the share reflect_ps adds (its Fresnel and all)

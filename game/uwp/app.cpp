@@ -630,7 +630,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gPatchError = la.demo.patchError;
           gMeshError = la.demo.meshError;
           gBoles = la.demo.boles;
-          gPlantLight = la.demo.plantLight;
+          gPlantShader = la.demo.plantShader;
           gForestFloor = la.demo.forestFloor;
           gSkyLight = la.demo.skyLight;
           gLeafLight = la.demo.leafLight;

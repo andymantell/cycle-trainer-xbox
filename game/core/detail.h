@@ -77,16 +77,9 @@ extern bool gDetailBoulders;
 // The boles round the trees near the way (tools/plants/build_boles.py: modelled bark, spreading roots) drawn or not, for
 // an A/B (--boles on|off; the probe's "trunks as before").
 extern bool gBoles;
-// How the instanced plants are lit (d3d12/plant.hlsli): --plant-light once|each,
-// and the ways only the GPU probe asks for.
-enum PlantLight {
-  kPlantsEach,  // in world_ps as they are drawn, as before: in blocks of 2 x 2 pixels, however little of one a leaf covers
-  kPlantsOnce,  // written down as they are drawn, lit afterwards once a pixel
-  kPlantsOwn,   // as they are drawn, by a shader with none of the land's work in it
-  kPlantsFlat,  // timing only (the picture is wrong): no light and no textures
-  kPlantsThin,  // timing only (the plants are missing): written down, never lit
-};
-extern int gPlantLight;
+// The instanced plants lit by a shader of their own (d3d12/plant_ps.hlsl), or in world_ps with the land's work in it, as
+// before (--plant-shader own|land; the probe's "plants in the land's shader"). The picture is the same.
+extern bool gPlantShader;
 // The boulders' moss, lichen and soil in world_ps (--moss on|off; the probe's
 // "boulders without moss"): read by the renderer.
 extern bool gRockMoss;

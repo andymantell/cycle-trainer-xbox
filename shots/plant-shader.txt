@@ -1,0 +1,11 @@
+# The plants by a shader of their own against the land's: the pictures should match. Delete before merging.
+pl-spring-land --bike mtb --mode rolling --biome spring --seed 5 --view first --s 1000 --frames 2 --plant-shader land
+pl-spring-own --bike mtb --mode rolling --biome spring --seed 5 --view first --s 1000 --frames 2 --plant-shader own
+pl-autumn-land --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1000 --frames 2 --plant-shader land
+pl-autumn-own --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1000 --frames 2 --plant-shader own
+pl-rainforest-land --bike mtb --mode rolling --biome rainforest --seed 6 --view first --s 1000 --frames 2 --plant-shader land
+pl-rainforest-own --bike mtb --mode rolling --biome rainforest --seed 6 --view first --s 1000 --frames 2 --plant-shader own
+pl-alpine-land --bike mtb --mode rolling --biome alpine --seed 3 --view first --s 1000 --frames 2 --plant-shader land
+pl-alpine-own --bike mtb --mode rolling --biome alpine --seed 3 --view first --s 1000 --frames 2 --plant-shader own
+pl-rain-land --bike mtb --mode rolling --biome spring --seed 5 --view first --s 1000 --frames 2 --weather rain --plant-shader land
+pl-rain-own --bike mtb --mode rolling --biome spring --seed 5 --view first --s 1000 --frames 2 --weather rain --plant-shader own
