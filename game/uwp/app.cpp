@@ -41,6 +41,7 @@
 #include "http.h"
 #include "input.h"
 #include "grass.h"
+#include "detail.h"
 #include "leaf_sprays.h"
 #include "lighting.h"
 #include "load_log.h"
@@ -626,6 +627,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gGeoCull = la.demo.geoCull;
           gPatchError = la.demo.patchError;
           gMeshError = la.demo.meshError;
+          gBoles = la.demo.boles;
           gForestFloor = la.demo.forestFloor;
           gSkyLight = la.demo.skyLight;
           gLeafLight = la.demo.leafLight;
