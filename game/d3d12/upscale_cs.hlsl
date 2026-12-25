@@ -32,16 +32,17 @@ static const float kSkyFrom = 60000.0;  // (renderer.cpp kFarAux is 65000)
 static const float kNarrow = 2.29;      // how fast a sample's weight falls off, per output pixel squared
 static const float kBoxFall = 0.5;      // and its say in the clip's box, per 3D pixel squared
 
-// The group's output pixels read at most this many 3D pixels across (its
-// own 16, never more than one to one, and a ring of one round them).
+// The group's output pixels read at most this many 3D pixels across: its
+// own 16, times how much bigger the 3D picture may be than the output
+// (core/stage_demo.h kMostRes, 1.3), and a ring of one round them.
 #define UPGROUP 16
-#define UPTILE (UPGROUP + 3)
+#define UPTILE (UPGROUP + 8)
 groupshared float4 tile[UPTILE * UPTILE];
 
 [numthreads(UPGROUP, UPGROUP, 1)]
 void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_GroupIndex) {
   const int2 size = int2(d.xy + 0.5), last = size - 1;
-  const float2 ratio = d.xy * a.xy;  // 3D pixels per output pixel (1 or less)
+  const float2 ratio = d.xy * a.xy;  // 3D pixels per output pixel (mostly 1 or less)
   // The 3D pixels this group reads, from corner on, across * down.
   const int2 corner = int2(floor((float2(gid.xy) * UPGROUP + 0.5) * ratio)) - 1;
   const int2 far = int2(floor((float2(gid.xy) * UPGROUP + UPGROUP - 0.5) * ratio)) + 1;

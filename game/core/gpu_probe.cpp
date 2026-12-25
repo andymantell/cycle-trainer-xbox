@@ -67,6 +67,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no depth pre-pass (as before)", "scenery", [](ProbeSwitches& s) { s.prepass = false; });
     add("upscaling as before (antialiased small, then stretched)", "post res", [](ProbeSwitches& s) { s.upscale = false; });
     add("60% resolution", "res", [](ProbeSwitches& s) { s.scale = 0.6f; });
+    add("125% resolution", "res", [](ProbeSwitches& s) { s.scale = 1.25f; });
     add("85% resolution", "res", [](ProbeSwitches& s) { s.scale = 0.85f; });
     add("no temporal antialiasing (TAA)", "post", [](ProbeSwitches& s) { s.taa = false; });
     add("post-processing on the main queue (async compute off)", "post", [](ProbeSwitches& s) { s.async = false; });

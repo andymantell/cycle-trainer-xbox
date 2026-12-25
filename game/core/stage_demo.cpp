@@ -136,7 +136,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
 
 float resArg(const std::string& percent) {
   const float v = float(std::atof(percent.c_str()));
-  return v > 0 ? std::clamp(v, 25.0f, 100.0f) / 100.0f : 0.0f;
+  return v > 0 ? std::clamp(v, 25.0f, kMostRes * 100) / 100.0f : 0.0f;
 }
 
 LaunchArgs parseLaunchArgs(const std::string& text) {
