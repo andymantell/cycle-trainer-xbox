@@ -474,7 +474,7 @@ float cloudSunOnLand(float3 rel, float3 sun, CloudSky sky) {
 // the whole sky's mean, was a glow round the sun that paled the view.)
 // thick: the haze, per metre at the ground; sunCol with the scattering's
 // phase in it; jit 0..1.
-static const int kBeamSteps = 10;
+static const int kBeamSteps = 18;  // (10 left a faint pattern of dots in the strongest beams: Xbox 13c24c14)
 static const float kBeamAside = 500.0;  // metres to either side
 // As cloudSunOnLand, with the ragged edges a cloud has: the thin places and
 // holes near its rim are what part the light into beams.
