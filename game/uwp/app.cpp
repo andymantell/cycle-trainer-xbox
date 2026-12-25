@@ -635,6 +635,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gLeafLight = la.demo.leafLight;
           gLeafSprays = la.demo.leafSprays;
           gLeafEdgeFade = la.demo.leafEdges;
+          gLeafFlutter = la.demo.leafFlutter;
+          gTreeSpray = la.demo.leafReach > 0 ? la.demo.leafReach : kTreeSpray;
           gWetMirrors = la.demo.wetMirrors;
           gLightMoves = la.demo.lightMoves;
           gWeatherFronts = la.demo.fronts;
@@ -777,7 +779,12 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           // moor at 12.1 ms. With temporal upscaling the history carries on.)
           const float up = std::min(gfx.renderScale, dynScale + kDynStep);
           const float upCost = avg * (up * up) / std::max(dynScale * dynScale, 0.01f);
-          if (avg < kDynUp && upCost < kDynUp && renderer.gpuTimes().worst < 15 * per && dynMissed == 0) next = up;
+          // (Without the upscaling, not while any of the last 300 frames was
+          // slow, either. With it a step up doesn't show, and one slow frame
+          // now and then as a ride settles in kept a tour's first 20 s at 70%
+          // with the GPU at 13 of 33 ms: tour 7c87ace6.)
+          const bool calm = renderer.upscaling() || renderer.gpuTimes().worst < 15 * per;
+          if (avg < kDynUp && upCost < kDynUp && calm && dynMissed == 0) next = up;
           if (std::fabs(next - dynScale) > 0.01f) {
             dynScale = next;
             if (!renderer.setQuality(gfx.shadowMap, dynScale, gfx.msaa, &err)) log("quality: " + err);

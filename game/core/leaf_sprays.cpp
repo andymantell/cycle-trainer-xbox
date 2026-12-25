@@ -6,7 +6,7 @@
 #include "leaf_patches.h"
 #include "material.h"
 
-bool gLeafSprays = true, gLeafEdgeFade = true;
+bool gLeafSprays = true, gLeafEdgeFade = true, gLeafFlutter = true;
 
 namespace {
 constexpr float kAtlas = 1024;  // (leaf_patches.h is in its pixels)
@@ -92,6 +92,13 @@ void clump(Soup& out, const LeafTree& tree, const LeafPatch& p, uint32_t card, u
     const Vector3 pp[3] = {at[a], at[b], at[c]};
     const Vector2 tt[3] = {t[a], t[b], t[c]};
     out.tri(pp, nn, tt, col, material);
+    // (How it flutters: how far each corner is from where the clump hangs,
+    // in half centimetres, and the clump's own time. detail.hlsli leafFlutter.)
+    out.blend.resize(out.pos.size(), 0);
+    for (int q = 0; q < 3; q++) {
+      const float far = std::min(Vector3Distance(pp[q], hang) * 200, 255.0f);
+      out.blend[out.pos.size() - 3 + size_t(q)] = uint16_t(int(far) | int(roll01(card, n, 4) * 255) << 8);
+    }
   }
 }
 }  // namespace
@@ -146,5 +153,6 @@ Soup leafSprays(const Soup& s) {
     }
     i += 3;
   }
+  if (!out.blend.empty()) out.blend.resize(out.pos.size(), 0);
   return out;
 }

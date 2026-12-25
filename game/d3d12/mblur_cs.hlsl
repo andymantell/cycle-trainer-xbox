@@ -16,7 +16,7 @@
 // t0: the resolved scene (alpha: the pixel's distance, kFarAux for sky);
 // t1: motion (uv per frame).
 // a: texel (xy), the shutter (share of the frame's motion), the longest
-// streak in pixels. b.x: samples along it; b.yz: the motion target's size
+// streak in pixels. b.x: the most samples along it; b.yz: the motion target's size
 // (smaller than the scene when that was upscaled: upscale_cs).
 // e, f, xa, xb: rows of the camera's reprojection (last frame's view and
 // projection times this one's inverse), for the sky.
@@ -55,13 +55,14 @@ float2 motionPx(float2 uv, float dist) {
     return;
   }
   if (len > a.w) m *= a.w / len, len = a.w;
-  // (Offsets jittered per pixel by a fixed pattern: steps, not bands.)
-  const float jit = frac(52.9829189 * frac(dot(float2(id.xy), float2(0.06711056, 0.00583715)))) - 0.5;
-  const int n = int(b.x);
-  float3 sum = centre.rgb;
-  float wsum = 1.0;
+  // A sample every pixel and a half: too close to show as steps. (Fewer,
+  // jittered per pixel, left a checkerboard on the edges of moving trunks,
+  // which the composite's sharpening then brought out: Xbox 8b901e18.)
+  const int n = int(clamp(ceil(len / 1.5), 4.0, b.x));
+  float wsum = 0.1 * float(n);
+  float3 sum = centre.rgb * wsum;
   for (int i = 0; i < n; i++) {
-    const float t = (float(i) + 0.5 + jit) / float(n) - 0.5;
+    const float t = (float(i) + 0.5) / float(n) - 0.5;
     const float2 q = uv + m * t * a.xy;
     const float4 s = tex0.SampleLevel(linearClamp, q, 0);
     // (A sample that moves less than this pixel counts less: the still

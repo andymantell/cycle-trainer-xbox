@@ -16,6 +16,7 @@ bool gBoles = true;
 bool gRockMoss = true;
 float gDetailReach = 1;
 float gDetailNear = kDetailNear, gDetailLite = kDetailLite;
+float gTreeSpray = kTreeSpray;
 float gTreeShadowLevels = kTreeShadowLevels;
 
 int Detail::kind(const std::string& part, bool sway, bool shadow, uint8_t material, float levelNear, float levelLite) {
@@ -242,7 +243,7 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
     // shape just as the rider came to it.)
     if (tree && pass == Pass::Shadow && gShadowSteady) n = 0;
     // (The leaves in clumps in the picture only: on the ground their shadow is the cards'.)
-    const float sp = pass == Pass::Scene && gLeafSprays && k.spray.gpu ? std::min(kTreeSpray, n) : 0;
+    const float sp = pass == Pass::Scene && gLeafSprays && k.spray.gpu ? std::min(gTreeSpray, n) : 0;
     const float e[5] = {0, sp, n, std::max(n, l), tree && lastEdge > 0 ? lastEdge : 1e9f};
     int c = 0;
     for (int lod = 0; lod < 4; lod++) {
@@ -369,8 +370,9 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
           // (The leaves in clumps are many triangles: only the small squares with a crown in view,
           // as far as the wind carries it.)
           if (on && lv[i].m == &k.spray) {
+            const float moves = gOneWind ? kSwayMost + (gLeafFlutter ? kFlutterMost : 0) : 0.5f;
             const float x0 = float(chunk.cx) * kDetailChunk + float(s % kDetailSubs) * kDetailSub, z0 = float(chunk.cz) * kDetailChunk + float(s / kDetailSubs) * kDetailSub;
-            on = boxInView({{x0 - r.wide, r.low, z0 - r.wide}, {x0 + kDetailSub + r.wide, r.high, z0 + kDetailSub + r.wide}}, viewProj, gOneWind ? kSwayMost : 0.5f);
+            on = boxInView({{x0 - r.wide, r.low, z0 - r.wide}, {x0 + kDetailSub + r.wide, r.high, z0 + kDetailSub + r.wide}}, viewProj, moves);
           }
           if (on && runTo > runFrom && a == runTo) {
             runTo = b;

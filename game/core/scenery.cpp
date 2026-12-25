@@ -87,7 +87,7 @@ bool isRoadside(const std::string& n) {
 }
 // What has levels of its own ("_mid" twins) and isn't a house: with these, the start sign, the shrine's lanterns, foxes and gates.
 bool isProp(const std::string& n) {
-  return n == "trailhead" || n == "torii" || n == "lantern" || n == "lantern_1" || n == "lantern_2" || n == "fox" || isStoneHut(n) || isLandmark(n) || isRoadside(n);
+  return n == "trailhead" || n == "torii" || n == "torii_1" || n == "lantern" || n == "lantern_1" || n == "lantern_2" || n == "fox" || isStoneHut(n) || isLandmark(n) || isRoadside(n);
 }
 // A house's plan: where the model has numbered plans beside it ("cottage",
 // "cottage_1" ... "cottage_3": the same paint on a long low cottage, a pair,
@@ -685,6 +685,7 @@ constexpr float kSnowTreeNear = 16, kSnowTreeLite = 50;  // (a snow-loaded spruc
 // A temple's gates stand over the trail from kGateFirst short of its turning, back another kGateRun at most. Along
 // them the cherries keep their crowns (some 6 m) clear of the gates' beams.
 constexpr float kGateFirst = 34, kGateStep = 3.2f, kGateRun = 20 * kGateStep, kGateCrown = 6;
+constexpr float kGateTrunk = 4.2f;  // how near the way a cedar may stand there: past the beams' ends (3.1 m) and its own root flare
 bool underGates(const Terrain& t, const std::vector<Scenery::Shrine>& shrines, float s, float along) {
   for (const Scenery::Shrine& sh : shrines) {
     if (sh.pagoda) continue;
@@ -2035,7 +2036,9 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         // (Nor with a foot buried in a berm.)
         for (float side : {-1.6f, 0.0f, 1.6f})
           if (t.earthAt(rp.pos.x + rp.right.x * side * sc, rp.pos.z + rp.right.z * side * sc) > 0.12f) return false;
-        put("torii", place({rp.pos.x, rp.pos.y - 0.15f, rp.pos.z}, alongYaw(rp.right), sc), rp.pos);
+        // (Each was given by somebody, in their own year: one in three is due for its new coat of paint.)
+        const float year = std::fmod(std::fabs(std::sin(a * 12.9898f)) * 437.585f, 1.0f);
+        put(year < 0.35f && hasPart("torii_1") ? "torii_1" : "torii", place({rp.pos.x, rp.pos.y - 0.15f, rp.pos.z}, alongYaw(rp.right), sc), rp.pos);
         return true;
       };
       auto lanterns = [&](float a) {
@@ -7462,6 +7465,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         species = "yoshino_", sakuraSc = 0.7f + 0.25f * k2;
       }
       else if (kind.rfind("cedar_", 0) == 0) {
+        // (Nor a cedar's trunk between the gates' pillars, or through the stones under them.)
+        if (c.bike == Bike::Mtb && t.roadDistAt(p.x, p.z) < kGateTrunk && underGates(t, out.shrines, t.roadSAt(p.x, p.z), 3)) return;
         species = "sugi_", sakuraSc = 0.85f + 0.2f * k2;
         sakuraVariant = k < 0.05f ? 2 : int(k2 * 1.99f);
         if (sakuraVariant == 2) sakuraSc = 0.9f + 0.12f * k2;

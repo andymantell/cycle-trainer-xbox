@@ -101,6 +101,8 @@ struct DemoOptions {
   int fronts = 1;  // showers that arrive, and rainbows (lighting.h gWeatherFronts): --fronts off|on|ahead|behind
   bool leafLight = true;  // sunlight through the leaves (lighting.h gLeafLight): --leaf-light off, as before
   bool leafSprays = true;  // the nearest trees' leaves in clumps, not flat cards (leaf_sprays.h gLeafSprays): --leaves cards, as before
+  bool leafFlutter = true; // the clumps turn on their twigs in the wind (gLeafFlutter): --leaf-flutter off
+  float leafReach = 0;     // how far the leaves in clumps go, metres (gTreeSpray; 0: kTreeSpray): --leaf-reach N
   bool leafEdges = true;   // leaf cards seen edge on fade out (gLeafEdgeFade): --leaf-edges off (--leaves cards too)
   bool realWater = true;  // the sea and lakes as real water (lighting.h gRealWater): --water old, as before
   bool rivers = true;   // the wide rivers' new banks, beds and water (landform.h gRivers): --rivers old, as before (builds the stage again)
