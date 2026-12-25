@@ -510,9 +510,9 @@ float3 cloudBeams(float3 cam, float3 dir, float from, float dist, float3 sun, fl
   }
   // (The lanes darken in grey, and by no more than the haze has to give:
   // taking the sun's or the sky's own colour off tinted the hills behind.)
-  float light = sum * 0.16;
+  float light = sum * 0.65;  // (0.16 could only be seen with the difference magnified: build server a3a7f463)
   if (light >= 0.0) return sunCol * light;
-  float grey = max(light * dot(sunCol, float3(0.2126, 0.7152, 0.0722)), -0.2 * all * dot(ambient, float3(0.2126, 0.7152, 0.0722)));
+  float grey = max(light * dot(sunCol, float3(0.2126, 0.7152, 0.0722)), -0.6 * all * dot(ambient, float3(0.2126, 0.7152, 0.0722)));
   return float3(grey, grey, grey);
 }
 #endif
