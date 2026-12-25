@@ -5091,9 +5091,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.viewProj = MatrixMultiply(canopyVP, zToD3d());
   std::memcpy(cbData + size_t(kCbSlot) * size_t(kCanopySlot), &cb, sizeof cb);
   planGround(v, &cb, redrawCanopy);
-  for (int k = -1; const GroundPlan::Piece& p : groundPieces_) {
-    if (p.ring == k) continue;
-    k = p.ring;
+  int groundRing = -1;
+  for (const GroundPlan::Piece& p : groundPieces_) {
+    if (p.ring == groundRing) continue;
+    const int k = groundRing = p.ring;
     // (Each of its maps as looked at from straight above, 1 km either way of the camera.)
     FrameCb g = cb;
     const float half = GroundPlan::texel(k) * kGroundTexels * 0.5f;
