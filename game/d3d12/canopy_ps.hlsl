@@ -23,5 +23,6 @@ float4 main(COut i) : SV_Target {
   } else if (i.mat >= kPlantMaterial && plants > 0.5) {
     if (plantAlbedo.SampleGrad(cutout, float3(i.uv, plantSlot(i.mat - kPlantMaterial)), dx, dy).a < 0.5) discard;
   }
-  return float4(pow(saturate(i.col), 2.2), 1.0);
+  // (The alpha: leaves, or something solid: sky_columns_cs.)
+  return float4(pow(saturate(i.col), 2.2), i.mat >= kPlantMaterial ? 1.0 : 0.5);
 }

@@ -91,6 +91,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("weather: none of it", "weather", [](ProbeSwitches& s) { s.mist = s.wet = s.rain = s.cloud = false; });
     add("no light shafts", "post", [](ProbeSwitches& s) { s.shafts = false; });
     add("reflections as before (water's shorter march, the rain's puddles the sky only)", "water", [](ProbeSwitches& s) { s.reflections = false; });
+    add("shade as before (not by the sky each place sees)", "light skyfield", [](ProbeSwitches& s) { s.skyField = false; });
     add("open water as before (no wave spectrum, no surf)", "water", [](ProbeSwitches& s) { s.realWater = false; });
     add("wind as before (trees, grass and water each their own)", "wind trees grass", [](ProbeSwitches& s) { s.oneWind = false; });
     add("streams as before (not worked out; their stones stay)", "water streams", [](ProbeSwitches& s) { s.streams = false; });

@@ -113,6 +113,7 @@ struct FrameView {
   float time = 0;
   WindNow wind;                      // the one wind (wind.h), and where on the stage it gets to (null: everywhere)
   const WindMap* windMap = nullptr;
+  const struct SkyMap* skyMap = nullptr;  // the stage's land, for how much of the sky a hollow sees (sky_map.h); null: open
   Vector4 horizon{0, 0, 1e9f, 2e9f};        // xy: centre (x, z); z, w: haze from, haze full
   // Where the bike is and has just been (RiderWake::put): xyz on the
   // ground, w how strongly it still pushes the plants aside (0: none).

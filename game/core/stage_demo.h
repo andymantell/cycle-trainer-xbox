@@ -105,6 +105,7 @@ struct DemoOptions {
   bool leafFlutter = true; // the clumps turn on their twigs in the wind (gLeafFlutter): --leaf-flutter off
   float leafReach = 0;     // how far the leaves in clumps go, metres (gTreeSpray; 0: kTreeSpray): --leaf-reach N
   bool leafEdges = true;   // leaf cards seen edge on fade out (gLeafEdgeFade): --leaf-edges off (--leaves cards too)
+  bool skyField = true;   // the shade lit by as much of the sky as each place sees (sky_map.h): --sky-field off, as before
   bool realWater = true;  // the sea and lakes as real water (lighting.h gRealWater): --water old, as before
   bool rivers = true;   // the wide rivers' new banks, beds and water (landform.h gRivers): --rivers old, as before (builds the stage again)
   bool oneWind = true;    // one wind moves the trees, grass, water, leaves, rain and sound (wind.h): --wind old, as before

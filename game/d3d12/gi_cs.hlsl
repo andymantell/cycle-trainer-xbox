@@ -27,11 +27,22 @@
 //   e: the biome's shade light from the sky (rgb, as world_ps's skyColor)
 //   f: and from the ground (rgb, groundColor)
 //   xa: the sky's side towards the sun (rgb, world.hlsli skySide)
+//   xc, xd: halves in pairs, where the camera is in the sky field (sky_field.hlsli; all 0: it is off):
+//       its right and up (world), its place from the grid's corner (x, z), its height from the land map's
+//       top, that map's depth, 1 / the grid's span, on
 //   xb: the sun's bearing, level, in the camera's frame (right, up, forward)
 // t0: aux (distance in alpha), t1: the scene's light.
+// t2, t3: the sky field; t4: the land under it (depth).
 // Out u0: rgb the bounce over the hemisphere's light, a the visibility;
 // u1: r the distance (for the blur and the resolve's upsampling).
+#define tex2 tex2Flat  // (3D here)
+#define tex3 tex3Flat
 #include "post_cs.hlsli"
+#undef tex2
+#undef tex3
+#include "sky_field.hlsli"
+Texture3D<float4> skyVis : register(t2);
+Texture3D<float4> skyLit : register(t3);
 RWTexture2D<float4> out0 : register(u0);
 RWTexture2D<float4> out1 : register(u1);
 
@@ -39,6 +50,10 @@ static const float PI = 3.14159265;
 static const float HALF_PI = 1.5707963;
 static const uint kSectors = 32;
 
+float2 halves(float f) {
+  const uint u = asuint(f);
+  return float2(f16tof32(u), f16tof32(u >> 16));
+}
 float2 fullSize() { return 1.0 / a.xy; }
 
 float3 posAt(int2 ip) {
@@ -86,7 +101,31 @@ void main(uint3 id : SV_DispatchThreadID) {
 
   // The hemisphere's light at this normal, as world_ps had it.
   const float ny = dot(N, d.xyz);
-  const float3 hemi = max(lerp(f.rgb, e.rgb, ny * 0.5 + 0.5) + xa.rgb * dot(N, xb.xyz), 0.0);
+  float3 hemi = max(lerp(f.rgb, e.rgb, ny * 0.5 + 0.5) + xa.rgb * dot(N, xb.xyz), 0.0);
+  // Or as the sky field had it there, and how much of that light it has
+  // already given to what stands round here: that isn't to be taken away
+  // (nor put back) a second time.
+  float had = 0.0;
+  const float2 on = halves(xd.y);
+  [branch] if (on.y > 0.5) {
+    const float2 h0 = halves(xc.x), h1 = halves(xc.y), h2 = halves(xc.z), h3 = halves(xc.w), h4 = halves(xd.x);
+    const float3 right = float3(h0, h1.x), up = float3(h1.y, h2), fwd = cross(up, right);
+    const float3 Nw = N.x * right + N.y * up + N.z * fwd;
+    const float3 q = float3(h3.x, h4.x, h3.y) + P.x * right + P.y * up + P.z * fwd + Nw * float3(1.0, 0.3, 1.0);
+    const float2 uv = q.xz * on.x;
+    const float edge = saturate(min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)) * 10.0 - 0.2);
+    [branch] if (edge > 0.0) {
+      const float over = q.y + tex4.SampleLevel(linearClamp, uv, 0).r * h4.y;
+      const float3 at = float3(uv, skyLayerAt(over));
+      float4 v;
+      float3 lit;
+      skyUnpack(skyVis.SampleLevel(linearClamp, at, 0), skyLit.SampleLevel(linearClamp, at, 0), v, lit);
+      const float in_ = edge * (1.0 - smoothstep(kSkyTop, kSkyTop * 1.25, over));
+      const float3 there = fieldLight(v, lit, Nw, e.rgb, f.rgb, xa.rgb, dot(N, xb.xyz));
+      hemi = lerp(hemi, there, in_);
+      had = hiddenShare(v, Nw) * in_;
+    }
+  }
 
   float radiusPx = min(b.x * b.w / P.z, fullSize().y * 0.35);
   if (radiusPx < 3.0) {
@@ -155,6 +194,11 @@ void main(uint3 id : SV_DispatchThreadID) {
   // Faded out with distance from the camera, back to the plain hemisphere.
   const float fade = smoothstep(b.y, b.z, dist);
   vis = lerp(saturate(vis), 1.0, fade);
+  // (What the sky field knew of: most of the screen's occlusion up to that
+  // much is the same things seen again; the bounce goes with what is left.)
+  const float left = lerp(vis, saturate(vis / max(1.0 - had, 0.05)), 0.8);
+  bounce *= saturate((1.0 - left) / max(1.0 - vis, 1e-3));
+  vis = left;
   float3 gain = bounce * c.w / max(hemi, 1e-3);
   gain = min(gain * (1.0 - fade), 4.0);
   out0[id.xy] = float4(gain, vis);

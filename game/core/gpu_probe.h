@@ -95,6 +95,7 @@ struct ProbeSwitches {
   int gpuMarks = -1;      // Renderer::gpuMarks (-1: as the game was started)
   bool clouds = true;  // the volumetric clouds (Renderer::volumetricClouds; off: the old ones)
   bool streams = true;    // the streams worked out (stream_sim.h); false: the land's own drawn there
+  bool skyField = true;   // the shade by the sky each place sees (sky_map.h gSkyField)
   bool realWater = true;  // waves, soft mirrors and surf (lighting.h gRealWater)
   bool oneWind = true;  // one wind for everything (wind.h)
   bool farCover = true;  // the far land's cover (lighting.h gFarCover)

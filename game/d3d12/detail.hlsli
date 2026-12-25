@@ -32,7 +32,11 @@ float detailStand(DIn v) {
   float reach = v.tint.b * 510.0 * drawPad;
   float dist = length(camPos.xz - v.at.xz);
   float thin = saturate((reach - dist) / (0.35 * reach));
-  return saturate((thin - v.tint.g) * 6.0);
+  // (Rank scaled to 5/6 so that each one, up to rank 1, is whole once the
+  // camera is close enough (thin 1), and sinks over a sixth of thin's span.
+  // Unscaled, ranks over 5/6 never reached full size and those near 1 were
+  // never seen at all, however close: a sixth of the ground's detail.)
+  return saturate((thin - v.tint.g * (5.0 / 6.0)) * 6.0);
 }
 
 // An instance's distance from the camera across the ground: what its own

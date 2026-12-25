@@ -181,7 +181,7 @@ StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s,
     f.lens.focusY = std::clamp(sp.y / float(h), 0.15f, 0.85f);
   }
   f.light = stageLight(st, s);
-  f.wind = stageWind(st, s), f.windMap = &st.wind;
+  f.wind = stageWind(st, s), f.windMap = &st.wind, f.skyMap = &st.sky;
   const Terrain& t = *st.terrain;
   f.horizon = {t.centreX, t.centreZ, t.horizonStart, t.horizonEnd};
   return out;

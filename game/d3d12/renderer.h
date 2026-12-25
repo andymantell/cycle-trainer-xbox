@@ -267,6 +267,7 @@ class Renderer {
   };
   const DrawStats& drawStats() const { return stats_; }
   std::string drawLine() const;
+  std::string skyLine() const;  // what the sky field's frames cost over the others, with "; " after; empty: off
   // What the GPU left out of the last frame (geo_cull.h), as it counted it. Waits for it to finish: for a picture's log, not a ride.
   std::string cullLine();
   // Of frame()'s time on the CPU, how much (ms, smoothed) it spends waiting:
@@ -437,7 +438,7 @@ class Renderer {
   // in this frame's part of the ring, constants (post.hlsli's a..f), and
   // groups of 8 x 8 over w x h (or exactly gx x gy groups, if given).
   void compute(ID3D12GraphicsCommandList* l, ID3D12PipelineState* pso, std::initializer_list<ID3D12Resource*> in,
-               std::initializer_list<ID3D12Resource*> out, const float* k, int w, int h, int gx = 0, int gy = 0);
+               std::initializer_list<ID3D12Resource*> out, const float* k, int w, int h, int gx = 0, int gy = 0, int gz = 1);
   // k: the constants (post.hlsli's a, b, c, ...), 12 unless said.
   void fullscreen(ID3D12PipelineState* pso, D3D12_CPU_DESCRIPTOR_HANDLE rtv, int w, int h, const float* k,
                   int srvTable, int constants = 12);
@@ -581,6 +582,33 @@ class Renderer {
   Vector3 canopyAt_{};
   bool canopyValid_ = false;
   int canopyFrame_ = 0;
+  // The sky each point round the rider sees (sky_field.hlsli; core/sky_map.h
+  // gSkyField), worked out whenever the canopy map is drawn again: the
+  // undersides and the land from straight above, the columns between with
+  // their colour and the sun on them, the grid (visibility, the light of
+  // what hides it), and the stage's land beyond (whose: skyWideOf_).
+  bool makeSkyField(std::string* err);
+  bool uploadSkyMap(const struct SkyMap& m, std::string* err);
+  Com<ID3D12Resource> canopyLow_, skyLand_, skyColumns_, skyColour_, skySun_, skyGrid_[2], skyWideLand_, skyWide_;
+  // (Worked out in steps, one a frame, in skyNext_ and skyLand_, and copied
+  // to skyGrid_ and skyLandNow_, which the passes read, when whole.)
+  Com<ID3D12Resource> skyNext_[2], skyLandNow_;
+  Com<ID3D12PipelineState> canopyLowPso_, canopyLowDetailPso_, skyColumnsPso_, skySunPso_, skyTracePso_;
+  const struct SkyMap* skyWideOf_ = nullptr;
+  const float* skyWideData_ = nullptr;
+  bool skyFieldValid_ = false;
+  Vector3 skyAt_{};   // where the grid in use is centred (a canopyAt_)
+  int skyStep_ = -1;  // the step under way (-1: none)
+  // The parts of the grid to trace this time, one a step (the first point's
+  // column and row, how many of each), and how far the rest is moved over
+  // from the grid in use (points; 0, 0: nothing is kept).
+  struct SkyPart { int x, z, w, h; };
+  std::vector<SkyPart> skyParts_;
+  int skyMovedX_ = 0, skyMovedZ_ = 0;
+  // How much longer than the frames round it a frame of each step takes on
+  // the GPU (ms, for the log): each frame slot's step, the plain frames' mean.
+  int skyStepOf_[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
+  float skyPlain_ = 0, skyStepMs_[16] = {};
   Com<ID3D12Resource> shafts_;  // the light shafts, half size (shafts_ps)
   // The water pass: copies of the scene's light and aux target as they
   // were before the water (what's under it), its pipeline, and the water
