@@ -464,9 +464,11 @@ void testSakura() {
           over++;
           bool in = false;
           for (const Scenery::House& q : s.things) in = in || (q.name.rfind("yoshino_", 0) == 0 && std::hypot(q.p.x - g.p.x, q.p.z - g.p.z) < 7.5f);
+          // (Nor does a cedar stand between its pillars, or on their stones.)
+          for (const Scenery::House& q : s.things) in = in || (q.name.rfind("sugi_", 0) == 0 && std::hypot(q.p.x - g.p.x, q.p.z - g.p.z) < 2.6f);
           filled += in;
         }
-        CHECK(over >= 4 && filled == 0, "%d of the trail's %d gates have a cherry growing into them", filled, over);
+        CHECK(over >= 4 && filled == 0, "%d of the trail's %d gates have a cherry or a cedar growing into them", filled, over);
       }
       CHECK(count(s, "lantern") >= 8, "%d stone lanterns", count(s, "lantern"));
       CHECK(count(s, "pine_") + count(s, "cottage") == 0, "nothing from the Alps");
