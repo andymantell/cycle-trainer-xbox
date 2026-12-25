@@ -1147,12 +1147,17 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     at = {b.x, b.y + 0.3f * b.w * 0.4f, b.z};
     ok = true;
   } else if (kind == "river" && !t.form.rivers.empty()) {
-    // On the bank, looking along the water.
+    // On the trail's bank, looking along the water from abreast of the rider
+    // (--s): the same spot with the rivers new or old.
     const River& r = t.form.rivers[std::min(n, t.form.rivers.size() - 1)];
     if (r.path.size() > 8) {
-      const Vector3 a = r.path[r.path.size() / 2], b = r.path[r.path.size() / 2 + 6];
-      Vector3 d = Vector3Normalize({b.x - a.x, 0, b.z - a.z});
-      eye = stand(Vector3Add(a, Vector3{-d.z * (r.half + 4), 0, d.x * (r.half + 4)}), 1.7f);
+      const Vector3 me = st.road.at(ride_.s).pos;
+      size_t i = 0;
+      for (size_t k = 0; k + 6 < r.path.size(); k++)
+        if (Vector3Distance(r.path[k], me) < Vector3Distance(r.path[i], me)) i = k;
+      const Vector3 a = r.path[i], b = r.path[i + 6], d = Vector3Normalize({b.x - a.x, 0, b.z - a.z});
+      const float out = (d.x * (me.z - a.z) - d.z * (me.x - a.x) < 0 ? -1.0f : 1.0f) * (r.half + 3);
+      eye = stand(Vector3Add(a, Vector3{-d.z * out, 0, d.x * out}), 1.7f);
       at = b;
       ok = true;
     }
