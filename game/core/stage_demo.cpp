@@ -32,7 +32,7 @@
 #include "training.h"
 
 const char* const kDemoOptionNames[] = {"--leaves", "--leaf-edges", "--leaf-flutter", "--leaf-reach", "--gpu-cull", "--patch-error", "--mesh-error", "--deadwood",
-                                        "--mode", "--seed", "--biome", "--weather", "--bike", "--quality", "--friend",
+                                        "--mode", "--seed", "--biome", "--weather", "--bike", "--rivers", "--quality", "--friend",
                                         "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--streams", "--grass", "--flowers", "--grass-reach", "--grass-cull", "--grass-fine", "--grass-first", "--ground-reads", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--boles", "--moss", "--walls", "--trail", "--trail-look", "--ruts", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--wind", "--crags", "--still", "--rider-mud", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
@@ -113,6 +113,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--water") o.realWater = v != "old";
   else if (key == "--wind") o.oneWind = v != "old";
   else if (key == "--streams") o.streams = v != "old";
+  else if (key == "--rivers") o.rivers = v != "old";
   else if (key == "--crags") o.farCrags = v != "off";
   else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
@@ -245,6 +246,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gRealWater = o.realWater;
   gOneWind = o.oneWind;
   gStreams = o.streams;
+  gRivers = o.rivers;
   gFarCrags = o.farCrags;
   gFaunaOn = o.fauna;
   if (o.grassReach > 0) gGrassReach = o.grassReach;
@@ -357,6 +359,19 @@ bool StageDemo::nextProbeSpot(std::string* err) {
 
 // How far up the way from the rider the streams' window is centred (metres).
 constexpr float kStreamsAhead = 6;
+// And the rivers': the river's nearest point to the way a little further on
+// (as the rider sees across to it), else that place on the way.
+static Vector3 riverNear(const Stage& st, float s) {
+  const Vector3 p = st.road.at(s + 15).pos;
+  Vector3 at = p;
+  float best = 60;
+  for (const Terrain::Channel& ch : st.terrain->channels()) {
+    if (!ch.river) continue;
+    for (const Vector3& q : ch.pts)
+      if (const float d = std::hypot(q.x - p.x, q.z - p.z); d < best) best = d, at = q;
+  }
+  return at;
+}
 
 // One place: the scenery tour's leg for the biome, as the tour builds it
 // (the first of the biome's legs with a stop of that name: the Alpine
@@ -408,14 +423,17 @@ bool StageDemo::buildProbeSpot(std::string* err) {
   ride_.s = std::clamp(at.s - 15, 0.0f, std::max(0.0f, stage_->course.length - 1));
   // "stream": beside the water itself. (A tour's stop at a bridge is a good
   // 25 m short of it, and the streams are only worked out near the rider.)
-  if (lower(what) == "stream") {
+  // "river": the same of a wide one (an old one, --rivers old: the tour's stop by it).
+  if (lower(what) == "stream" || lower(what) == "river") {
+    const bool river = lower(what) == "river";
     float best = FLT_MAX;
     for (float s = 40; s < stage_->course.length - 200; s += 2) {
       const Vector3 p = stage_->road.at(s).pos;
       for (const auto& ch : stage_->terrain->channels())
         for (const Vector3& c : ch.pts) {
+          if (ch.river != river) break;
           const float d = std::hypot(p.x - c.x, p.z - c.z, 2 * (p.y - c.y));
-          if (d < best) best = d, ride_.s = s - kStreamsAhead, at.what = "At a stream", found = true;
+          if (d < best) best = d, ride_.s = s - kStreamsAhead, at.what = river ? "At a wide river" : "At a stream", found = true;
         }
     }
   }
@@ -809,7 +827,7 @@ StageShot StageDemo::shot(int w, int h) {
     const Vector3 rt = Vector3CrossProduct(f, {0, 1, 0});
     if (Vector3Length(rt) > 1e-4f) lastRight_ = Vector3Normalize(rt);
   }
-  if (gStreams && (!probe.on() || probe.switches().streams)) sh.frame.streams = &streams_.surface();
+  if (gStreams && (!probe.on() || probe.switches().streams)) sh.frame.streams = &streams_.surface(), sh.frame.rivers = &rivers_.surface();
   if (sh.withRider && o_.particles && (!probe.on() || probe.switches().particles)) particles_.put(sh.frame, lastEye_);
   return sh;
 }
@@ -1037,19 +1055,21 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     eye = stand(Vector3Add(b.centre, Vector3Add(Vector3Scale(b.dir, 30), Vector3{-b.dir.z * 2.0f, 0, b.dir.x * 2.0f})), 1.7f);
     at = stand(b.centre, 1.0f);
     ok = true;
-  } else if ((kind == "stream" || kind == "bank" || kind == "glide") && !t.channels().empty()) {
+  } else if ((kind == "stream" || kind == "bank" || kind == "glide" || kind == "riverbank" || kind == "riverglide") && !t.channels().empty()) {
     // The stream nearest the rider: "stream", looked down on from the trail
     // as a rider does crossing it, N metres on down it; "bank", from beside
     // it N metres down, looking back up it; "glide", for a clip (--clip,
     // with --still on), carried slowly down it just over the water, from N
     // metres up. (--s: near enough for the water to be worked out,
-    // stream_sim.h.)
+    // stream_sim.h.) "riverbank", "riverglide": the same of the wide river
+    // nearest.
+    const bool river = kind.rfind("river", 0) == 0, glide = kind == "glide" || kind == "riverglide";
     const Vector3 r = st.road.at(ride_.s).pos;
     const Terrain::Channel* ch = nullptr;
     size_t near = 0;
-    float best = 40;
+    float best = river ? 80 : 40;
     for (const Terrain::Channel& c : t.channels())
-      for (size_t i = 0; i < c.pts.size(); i++)
+      for (size_t i = 0; c.river == river && i < c.pts.size(); i++)
         if (const float d = std::hypot(c.pts[i].x - r.x, c.pts[i].z - r.z); d < best) best = d, ch = &c, near = i;
     if (ch && ch->pts.size() > 2) {
       auto along = [&](float want) {
@@ -1059,7 +1079,7 @@ void StageDemo::lookAtWater(StageShot& sh) const {
       };
       const float down = n ? float(n) : 7.0f;
       const size_t i = along(down);
-      if (kind == "glide") {
+      if (glide) {
         // Where it is `m` metres on from the nearest point, a couple of metres' bends rounded off.
         auto on = [&](float m) {
           Vector3 sum{};
@@ -1091,6 +1111,30 @@ void StageDemo::lookAtWater(StageShot& sh) const {
       std::printf("--look %s: the stream %.1f m from the trail\n", o_.look.c_str(), best);
       ok = true;
     }
+  } else if (kind == "riverfly" && !t.form.rivers.empty()) {
+    // For a clip: over the wide river abreast of the rider, going along it as
+    // fast as they ride, its water as new as when they first come to it.
+    auto over = [&](float s) {
+      Vector3 sum{};
+      constexpr int kOver = 80;  // (over 20 m each way, the furthest counting least: where the nearest point leaps, it glides)
+      for (int k = -kOver; k <= kOver; k++) {
+        const Vector3 p = st.road.at(s + 0.25f * float(k)).pos;
+        Vector3 near = p;
+        float best = FLT_MAX;
+        for (const River& r : t.form.rivers)
+          for (size_t i = 0; i + 1 < r.path.size(); i++) {
+            // (The nearest point along it, not its nearest corner: that went in jerks.)
+            const Vector3 a = r.path[i], e = Vector3Subtract(r.path[i + 1], a);
+            const float u = std::clamp(((p.x - a.x) * e.x + (p.z - a.z) * e.z) / std::max(e.x * e.x + e.z * e.z, 1e-6f), 0.0f, 1.0f);
+            const Vector3 q = Vector3Add(a, Vector3Scale(e, u));
+            if (const float d = std::hypot(q.x - p.x, q.z - p.z); d < best) best = d, near = q;
+          }
+        sum = Vector3Add(sum, Vector3Scale(near, (1 + std::cos(PI * float(k) / kOver)) / (2 * kOver)));
+      }
+      return sum;
+    };
+    eye = Vector3Add(over(ride_.s), {0, 3, 0}), at = over(ride_.s + 16);
+    ok = true;
   } else if (kind == "puddle") {
     // On the trail a few metres short of a puddle in its mud (core/mud.h),
     // low, looking along it: for what it mirrors.
@@ -1127,12 +1171,17 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     at = {b.x, b.y + 0.3f * b.w * 0.4f, b.z};
     ok = true;
   } else if (kind == "river" && !t.form.rivers.empty()) {
-    // On the bank, looking along the water.
+    // On the trail's bank, looking along the water from abreast of the rider
+    // (--s): the same spot with the rivers new or old.
     const River& r = t.form.rivers[std::min(n, t.form.rivers.size() - 1)];
     if (r.path.size() > 8) {
-      const Vector3 a = r.path[r.path.size() / 2], b = r.path[r.path.size() / 2 + 6];
-      Vector3 d = Vector3Normalize({b.x - a.x, 0, b.z - a.z});
-      eye = stand(Vector3Add(a, Vector3{-d.z * (r.half + 4), 0, d.x * (r.half + 4)}), 1.7f);
+      const Vector3 me = st.road.at(ride_.s).pos;
+      size_t i = 0;
+      for (size_t k = 0; k + 6 < r.path.size(); k++)
+        if (Vector3Distance(r.path[k], me) < Vector3Distance(r.path[i], me)) i = k;
+      const Vector3 a = r.path[i], b = r.path[i + 6], d = Vector3Normalize({b.x - a.x, 0, b.z - a.z});
+      const float out = (d.x * (me.z - a.z) - d.z * (me.x - a.x) < 0 ? -1.0f : 1.0f) * (r.half + 3);
+      eye = stand(Vector3Add(a, Vector3{-d.z * out, 0, d.x * out}), 1.7f);
       at = b;
       ok = true;
     }
@@ -1339,7 +1388,7 @@ void StageDemo::primeDirt() {
 // window centred up the way, where they are looking, and the wheels in it.
 void StageDemo::flowStreams(float dt) {
   if (!stage_ || !gStreams) {
-    streams_.clear();
+    streams_.clear(), rivers_.clear();
     return;
   }
   if (probe.on() && !probe.switches().streams) return;  // ("streams as before": not worked out either)
@@ -1350,11 +1399,13 @@ void StageDemo::flowStreams(float dt) {
     wheels[k] = {rp.pos, Vector3Scale(rp.forward, probe.on() || hold ? 0.0f : b.speed), 0.13f};
   }
   streams_.update(*stage_, stage_->road.at(ride_.s + kStreamsAhead).pos, wheels, 2, dt);
+  if (hold && o_.look == "riverfly") return;  // (sets off with the river's water as it starts)
+  rivers_.update(*stage_, riverNear(*stage_, ride_.s), nullptr, 0, dt);
 }
 
 void StageDemo::primeWake() {
   if (!stage_) return;
-  if (gStreams) streams_.settle(*stage_, stage_->road.at(ride_.s + kStreamsAhead).pos);
+  if (gStreams) streams_.settle(*stage_, stage_->road.at(ride_.s + kStreamsAhead).pos), rivers_.settle(*stage_, riverNear(*stage_, ride_.s), o_.look == "riverfly" ? 0.0f : 20.0f);
   dirtStale_ = true;  // (primeDirt at the next shot, when the weather on the ground is known)
   wake_.prime(*stage_, ride_.s, std::max(ride_.v, 6.0f), clock_, rider_.wheelX(1), rider_.wheelX(0));
   if (o_.wake) {
@@ -1394,7 +1445,7 @@ void StageDemo::clearWake() {
   tracks_.clear();
   ruts_.clear();
   particles_.clear();
-  streams_.clear();  // (its thread reads the stage: before that goes)
+  streams_.clear(), rivers_.clear();  // (its thread reads the stage: before that goes)
   fauna_.clear();
 }
 
