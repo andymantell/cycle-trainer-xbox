@@ -62,6 +62,7 @@
 #include <wrl/client.h>
 
 #include "geo_cull.h"
+#include "ground_cache.h"
 #include "mesh_patches.h"
 #include "patches.h"
 #include "pipelines.h"
@@ -267,6 +268,7 @@ class Renderer {
   };
   const DrawStats& drawStats() const { return stats_; }
   std::string drawLine() const;
+  std::string groundLine();  // how much of the kept ground was drawn a frame since last asked, and its GPU time, with "; " after; empty: off
   std::string skyLine() const;  // what the sky field's frames cost over the others, with "; " after; empty: off
   // What the GPU left out of the last frame (geo_cull.h), as it counted it. Waits for it to finish: for a picture's log, not a ride.
   std::string cullLine();
@@ -479,7 +481,7 @@ class Renderer {
   // scene's start (after the wait), after the scene, after the 2D; compute
   // start, after the resolve, after bloom and blur, after the composite;
   // present queue start and end.
-  static constexpr int kStamps = 11;
+  static constexpr int kStamps = 13;
   // The compute queue (the passes after the scene), with its own fence,
   // and the present queue (the copy to the swap chain, then Present), and
   // theirs. resolveDone_: the compute fence's value once the last frame's
@@ -574,6 +576,25 @@ class Renderer {
   Vector3 canopyAt_{};
   bool canopyValid_ = false;
   int canopyFrame_ = 0;
+  // The land's surface kept round the camera (ground_cache.hlsli;
+  // core/ground_cache.h): made when first wanted. planGround picks what to
+  // draw this frame (before the frame's constants go up), drawGround draws it.
+  class GroundSink;
+  bool makeGround(std::string* err);
+  void planGround(const FrameView& v, void* frame, bool newCanopy);  // (frame: renderer.cpp's FrameCb)
+  void drawGround(const DrawFn& draw, const Matrix& camCull, uint64_t cbAt);
+  Com<ID3D12Resource> ground_[3], groundDepth_;
+  Com<ID3D12PipelineState> groundPso_;
+  GroundPlan groundPlan_;
+  std::vector<GroundPlan::Piece> groundPieces_;
+  std::vector<float> groundKey_;  // what the land's look hangs on, as it was drawn
+  const void* groundOf_ = nullptr;  // and whose land
+  int groundAgain_ = 0;  // how many more new canopy maps want the woodland floor drawn again
+  bool groundFailed_ = false;
+  float groundY_ = 0;  // the height the maps are looked at round
+  // For groundLine: frames, texels drawn, the slowest frame's GPU time and all of them (ms).
+  long groundFrames_ = 0, groundTexels_ = 0, groundDraws_ = 0;
+  float groundWorst_ = 0, groundMs_ = 0;
   // The sky each point round the rider sees (sky_field.hlsli; core/sky_map.h
   // gSkyField), worked out whenever the canopy map is drawn again: the
   // undersides and the land from straight above, the columns between with

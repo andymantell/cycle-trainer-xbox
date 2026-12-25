@@ -46,6 +46,7 @@
 #include "pyramid_cs.h"
 #include "grass_cull_cs.h"
 #include "canopy_cs.h"
+#include "ground_ps.h"
 #include "sky_columns_cs.h"
 #include "sky_sun_cs.h"
 #include "sky_trace_cs.h"
@@ -110,11 +111,12 @@ enum Rtv {
   kRtvFroxel,            // the volumetric fog's cells (froxel_ps)
   kRtvCanopy,            // the canopy map's colour
   kRtvOverlay,           // the 2D's, one per frame slot
-  kRtvCount = kRtvOverlay + Renderer::kFrames
+  kRtvGround = kRtvOverlay + Renderer::kFrames,  // the kept ground's three arrays, a map each
+  kRtvCount = kRtvGround + 3 * kGroundRings
 };
 // The shadow texture's slices: the cascades, then the rider's own map.
 constexpr int kRiderMap = kCascades, kShadowSlices = kCascades + 1;
-enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kShadowSlices, kDsvCanopy, kDsvCanopyLow, kDsvSkyLand, kDsvCount };
+enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kShadowSlices, kDsvCanopy, kDsvCanopyLow, kDsvSkyLand, kDsvGround, kDsvCount };
 // Shader-visible: the shadow maps, the three material arrays and the
 // sky-view table (world; the table is also the sky's first texture, then
 // the volumetric clouds' two pictures and a spare); the 2D's atlas. Every table is kTable wide (the post
@@ -139,7 +141,9 @@ enum Srv {
   // The sky as each point round the rider sees it (sky_ambient.hlsli): the grid's two (t16, t17), the
   // land under it (t18) and the stage's land alone (t19), in the world's first table.
   kSrvSkyField = kSrvContact + 1,
-  kSrvPyramid = kSrvSkyField + 4,  // the depth pyramid (cull_*_cs, a table of its own)
+  // The kept ground (t20 to t22: ground_cache.hlsli), in the world's first table.
+  kSrvGround = kSrvSkyField + 4,
+  kSrvPyramid = kSrvGround + 3,  // the depth pyramid (cull_*_cs, a table of its own)
   kSrvCount = kSrvPyramid + 1
 };
 
@@ -231,10 +235,12 @@ static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark str
 // (Up to 240 plant atlases: a vertex's material is a byte, the atlases
 // from kPlantMaterial (8) up to under kImpostorMaterial (250).)
 static_assert(kPlantLayers <= 240, "16 bits of bark index per plant atlas (barkIndex)");
-constexpr UINT kCbSlot = 6656;     // per pass, 256-byte aligned (the frame constants are about 6 KB, more than half of it the bark strips)
-constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
-constexpr int kCanopySlot = kCascades + 2;
+constexpr UINT kCbSlot = 6912;     // per pass, 256-byte aligned (the frame constants are about 6 KB, more than half of it the bark strips)
+constexpr int kPassSlots = kCascades + 3 + kGroundRings;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map, the kept ground's
+constexpr int kCanopySlot = kCascades + 2, kGroundSlot = kCascades + 3;
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
+// The kept ground's three (ground_cache.hlsli): 9 bytes a texel.
+constexpr DXGI_FORMAT kGroundFormat[3] = {DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8_UNORM};
 constexpr DXGI_FORMAT kHdr = DXGI_FORMAT_R16G16B16A16_FLOAT;   // the 3D, linear light
 constexpr int kSkyLutW = 192, kSkyLutH = 108;  // the sky-view table (atmosphere.hlsli)
 // The bloom's levels: 16-bit, since a compute pass writes them (typed
@@ -454,6 +460,8 @@ struct FrameCb {
   float windTops[WindMap::kPoints][WindMap::kPoints], windNear[WindMap::kPoints][WindMap::kPoints];  // how much of it gets there: at the tree tops, near the ground
   float skyField[4];    // the shade by the sky each place sees (sky_ambient.hlsli): the grid's corner (x, z), y the land map's top, w on
   float skyWide[4];     // the stage's land (core/sky_map.h) in t19: its corner (x, z), 1 / its spans
+  float groundAt[4];    // the kept ground (ground_cache.hlsli): its finest texel; while a map is drawn, how far off it is looked at from; -; on
+  float groundRing[kGroundRings][4];  // the ground each of its maps holds: least x, z, most x, z
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -490,6 +498,20 @@ RiderMap riderMapFor(Vector3 dir, Vector3 centre, float radius, float nearTexel,
   out.viewProj = MatrixMultiply(viewMatrix(sun), projectionMatrix(sun, 1, 1, depthFar));
   out.bias = float(1.0 / depthFar);
   return out;
+}
+
+// The kept ground's view (planGround). Straight down on the ground round (x, z), halfX by halfZ metres either
+// way (x to the right, z down the picture), 1 km up and down from y. GL's
+// clip space, as the other views. (Written out: a camera's own matrices
+// lose a texel's worth of a far-off place's digits.)
+Matrix groundView(float x, float y, float z, float halfX, float halfZ) {
+  constexpr float kUp = 1000;
+  Matrix m{};
+  m.m0 = 1 / halfX, m.m12 = float(-double(x) / halfX);
+  m.m9 = -1 / halfZ, m.m13 = float(double(z) / halfZ);
+  m.m6 = -1 / kUp, m.m14 = y / kUp;
+  m.m15 = 1;
+  return m;
 }
 
 }  // namespace
@@ -1048,12 +1070,13 @@ bool Renderer::makePipelines(std::string* err) {
     // (And the canopy map, t12 t13, and the clouds' weather map, t14,
     // further along the heap.)
     // (And the contact shadows, t15.)
-    // (And the sky each place sees, t16 to t19.)
-    D3D12_DESCRIPTOR_RANGE range[5] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0},
+    // (And the sky each place sees, t16 to t19, and the kept ground, t20 to t22.)
+    D3D12_DESCRIPTOR_RANGE range[6] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0},
                                        {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 12, 0, UINT(kSrvCanopy - kSrvShadow)},
                                        {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 14, 0, UINT(kSrvCloudMap - kSrvShadow)},
                                        {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 15, 0, UINT(kSrvContact - kSrvShadow)},
-                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 4, 16, 0, UINT(kSrvSkyField - kSrvShadow)}};
+                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 4, 16, 0, UINT(kSrvSkyField - kSrvShadow)},
+                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 3, 20, 0, UINT(kSrvGround - kSrvShadow)}};
     // The plants' arrays on their own (t5..t7), for the shadow maps too.
     // And the far trees' impostors (t10, t11) next to them in the heap.
     D3D12_DESCRIPTOR_RANGE plantRange[2] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT(kPlantTextures), 5, 0, 0},
@@ -1069,7 +1092,7 @@ bool Renderer::makePipelines(std::string* err) {
     p[1].Constants.Num32BitValues = kDrawConstants;
     p[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     p[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    p[2].DescriptorTable.NumDescriptorRanges = 5;
+    p[2].DescriptorTable.NumDescriptorRanges = 6;
     p[2].DescriptorTable.pDescriptorRanges = range;
     p[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     p[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
@@ -1319,6 +1342,21 @@ bool Renderer::makePipelines(std::string* err) {
     lo.VS = code(g_detail_depth_vs, sizeof g_detail_depth_vs);
     lo.InputLayout = {kGrassLayout, kGrassLayoutCount};
     pipes_.add(lo, &canopyLowDetailPso_, "sky field pipeline (trees' undersides)", false);
+  }
+  // The kept ground: the land in what it is made of, from straight above.
+  {
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC gd = d;
+    gd.VS = code(g_world_vs, sizeof g_world_vs);
+    gd.PS = code(g_ground_ps, sizeof g_ground_ps);
+    gd.InputLayout = {kWorldLayout, kWorldLayoutCount};
+    gd.NumRenderTargets = 3;
+    for (int i = 0; i < 3; i++) gd.RTVFormats[i] = kGroundFormat[i];
+    gd.BlendState.IndependentBlendEnable = FALSE;
+    gd.BlendState.RenderTarget[0].BlendEnable = FALSE;
+    gd.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    gd.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+    gd.RasterizerState.DepthBias = 0, gd.RasterizerState.SlopeScaledDepthBias = 0;
+    pipes_.add(gd, &groundPso_, "kept ground pipeline", false);
   }
   d.NumRenderTargets = 0;
   d.RTVFormats[0] = DXGI_FORMAT_UNKNOWN;
@@ -4501,6 +4539,8 @@ void Renderer::readStamps(int slot) {
   if (!stampsAsync_[slot]) total += ms(5, 8);
   const float now[7] = {ms(0, 1), ms(2, 3), ms(5, 6), ms(6, 7), ms(7, 8), ms(3, 4), total};
   const float waited = ms(1, 2);
+  const float ground = ms(11, 12);
+  groundMs_ += ground, groundWorst_ = std::max(groundWorst_, ground), groundFrames_++;
   D3D12_RANGE none{0, 0};
   stampsBack_->Unmap(0, &none);
   // An average over about the last 30 frames (exact for the first ones).
@@ -4543,6 +4583,15 @@ std::string Renderer::gpuLine() const {
     const size_t n = std::strlen(b);
     std::snprintf(b + n, sizeof b - n, " (wait %.1f)", gpu_.wait);
   }
+  return b;
+}
+
+std::string Renderer::groundLine() {
+  if (!gGroundCache || !ground_[0] || groundFrames_ == 0) return "";
+  char b[200];
+  std::snprintf(b, sizeof b, "kept ground: %.0fk texels and %.0f draws a frame, %.2f ms (slowest %.2f); ", double(groundTexels_) / double(groundFrames_) / 1000,
+                double(groundDraws_) / double(groundFrames_), double(groundMs_) / double(groundFrames_), double(groundWorst_));
+  groundFrames_ = groundTexels_ = groundDraws_ = 0, groundMs_ = groundWorst_ = 0;
   return b;
 }
 
@@ -5041,6 +5090,19 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   std::memcpy(cbData + size_t(kCbSlot) * size_t(kCascades + 1), &cb, sizeof cb);
   cb.viewProj = MatrixMultiply(canopyVP, zToD3d());
   std::memcpy(cbData + size_t(kCbSlot) * size_t(kCanopySlot), &cb, sizeof cb);
+  planGround(v, &cb, redrawCanopy);
+  for (int k = -1; const GroundPlan::Piece& p : groundPieces_) {
+    if (p.ring == k) continue;
+    k = p.ring;
+    // (Each of its maps as looked at from straight above, 1 km either way of the camera.)
+    FrameCb g = cb;
+    const float half = GroundPlan::texel(k) * kGroundTexels * 0.5f;
+    const GroundPlan::Rect& at = groundPlan_.held(k);
+    g.viewProj = MatrixMultiply(groundView(float(double(at.x0) * GroundPlan::texel(k)) + half, groundY_, float(double(at.z0) * GroundPlan::texel(k)) + half, half, half), zToD3d());
+    g.groundAt[1] = GroundPlan::distance(k);
+    if (!GroundPlan::hasFloor(k)) g.floorLook[3] = 0;
+    std::memcpy(cbData + size_t(kCbSlot) * size_t(kGroundSlot + k), &g, sizeof g);
+  }
   cb.viewProj = MatrixMultiply(camGl, zToD3d());
   // Temporal antialiasing: this frame's sub-pixel offset, and last frame's
   // camera and time for the motion. A cut (or a fresh start) starts the
@@ -5076,7 +5138,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   } done{recording_};
   auto stampOn = [&](ID3D12GraphicsCommandList* l, int i) {
     if (stamps_) l->EndQuery(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, UINT(kStamps * slot + i));
-    static const char* const kNames[kStamps] = {"frame start", "shadows and canopy map", "scene list start", "fog, shafts", "2D", "post start", "AO, GI, resolve", "bloom, blur", "composite", "present start", "copy to the screen"};
+    static const char* const kNames[kStamps] = {"frame start", "shadows and canopy map", "scene list start", "fog, shafts", "2D", "post start", "AO, GI, resolve", "bloom, blur", "composite", "present start", "copy to the screen", "kept ground from", "kept ground"};
     mark(l, kNames[i]);
   };
   nextMarks();
@@ -5297,6 +5359,11 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   TRY(list_->Reset(alloc_[slot].Get(), nullptr), "CommandList::Reset");
   list_->SetDescriptorHeaps(1, heaps);
   stamp(2);
+
+  // The kept ground's new strips (after the canopy map, which the woodland floor follows).
+  stamp(11);
+  drawGround(draw, camCull, cbAt);
+  stamp(12);
 
   // The sky-view table, by day: small, and the same for every pixel after.
   if (!night) {
@@ -6541,6 +6608,197 @@ void Renderer::cut() {
   nearShadowValid_ = farShadowValid_ = false;
   canopyValid_ = false;
   cloudValid_ = false;
+}
+
+// --- the kept ground (ground_cache.hlsli) ----------------------------------------
+
+bool Renderer::makeGround(std::string* err) {
+  D3D12_HEAP_PROPERTIES heap{};
+  heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+  for (int i = 0; i < 3; i++) {
+    D3D12_RESOURCE_DESC rd{};
+    rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    rd.Width = rd.Height = UINT(kGroundTexels);
+    rd.DepthOrArraySize = UINT16(kGroundRings);
+    rd.MipLevels = 1;
+    rd.Format = kGroundFormat[i];
+    rd.SampleDesc.Count = 1;
+    rd.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+    D3D12_CLEAR_VALUE none{};
+    none.Format = rd.Format;
+    TRY(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, &none, IID_PPV_ARGS(&ground_[i])), "kept ground");
+    for (int k = 0; k < kGroundRings; k++) {
+      D3D12_RENDER_TARGET_VIEW_DESC tv{};
+      tv.Format = rd.Format;
+      tv.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2DARRAY;
+      tv.Texture2DArray.FirstArraySlice = UINT(k);
+      tv.Texture2DArray.ArraySize = 1;
+      device_->CreateRenderTargetView(ground_[i].Get(), &tv, rtv(kRtvGround + i * kGroundRings + k));
+    }
+    srvAll(kSrvGround + i, ground_[i].Get(), nullptr);
+  }
+  D3D12_CLEAR_VALUE cv{};
+  cv.Format = DXGI_FORMAT_D32_FLOAT;
+  cv.DepthStencil.Depth = 1;
+  if (!(groundDepth_ = texture(kGroundTexels, kGroundTexels, DXGI_FORMAT_D32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, D3D12_RESOURCE_STATE_DEPTH_WRITE, 1, &cv, err, "kept ground"))) return false;
+  device_->CreateDepthStencilView(groundDepth_.Get(), nullptr, dsv(kDsvGround));
+  return true;
+}
+
+// Which strips of it this frame draws, and in cb where it holds the ground
+// once they are. All of it afresh for another stage, or when anything its
+// look hangs on is not as it was.
+void Renderer::planGround(const FrameView& v, void* frame, bool newCanopy) {
+  FrameCb& cb = *static_cast<FrameCb*>(frame);
+  groundPieces_.clear();
+  std::memset(cb.groundAt, 0, sizeof cb.groundAt);
+  if (!gGroundCache || !groundPso_ || cb.materials < 0.5f || groundFailed_) {
+    groundPlan_.forget();
+    return;
+  }
+  if (!ground_[0]) {
+    std::string err;
+    if (!makeGround(&err)) {
+      loadMark("kept ground: " + err + "; the land worked out per pixel");
+      groundFailed_ = true;
+      for (auto& g : ground_) g.Reset();
+      return;
+    }
+    loadMark("kept ground: " + std::to_string(kGroundRings) + " maps of " + std::to_string(kGroundTexels) + " x " + std::to_string(kGroundTexels) + ", " +
+             std::to_string((long(kGroundTexels) * kGroundTexels * (9 * kGroundRings + 4)) >> 20) + " MB");
+  }
+  std::vector<float> key(cb.tiles, cb.tiles + 8);
+  const auto add = [&key](const float* f, size_t n) { key.insert(key.end(), f, f + n); };
+  add(&cb.slotA[0][0], 28), add(&cb.slotB[0][0], 28);
+  add(cb.trailLook, 4), add(cb.trailShape, 4), add(cb.trailSurf, 4), add(cb.trailWorn, 4), add(cb.floorLook, 4), add(cb.floorTile, 4);
+  key.push_back(cb.varnish), key.push_back(cb.meanOff), key.push_back(cb.canopyAt[3]);
+  const void* of = v.skyMap ? static_cast<const void*>(v.skyMap->land.data()) : nullptr;
+  const Vector3& at = v.cam.position;
+  if (key != groundKey_ || of != groundOf_ || std::fabs(at.y - groundY_) > 500) {
+    groundPlan_.forget();
+    groundKey_.swap(key), groundOf_ = of, groundY_ = at.y;
+    groundAgain_ = 2;
+  } else if (newCanopy && groundAgain_ > 0) {
+    // (A stage just come to: its trees were perhaps still coming in when the
+    // canopy map was first drawn, and the woodland floor lies under them.)
+    groundAgain_--;
+    if (cb.floorLook[3] > 0.5f) groundPlan_.forget(true);
+  }
+  if (gGroundRide > 0) {
+    const float by = gGroundRide / 30;  // (a frame of a ride at 30 a second)
+    groundPlan_.wear(by * 0.8f, by * 0.6f);
+  }
+  groundPieces_ = groundPlan_.plan(at.x, at.z, cb.floorLook[3] > 0.5f, gGroundWhole ? 1L << 30 : kGroundShare);
+  cb.groundAt[0] = kGroundFinest, cb.groundAt[3] = 1;
+  for (int k = 0; k < kGroundRings; k++) {
+    const GroundPlan::Rect& r = groundPlan_.held(k);
+    const double t = GroundPlan::texel(k);
+    cb.groundRing[k][0] = float(r.x0 * t), cb.groundRing[k][1] = float(r.z0 * t);
+    cb.groundRing[k][2] = float(r.x1 * t), cb.groundRing[k][3] = float(r.z1 * t);
+  }
+}
+
+// What the game has of the land in a strip of it, to draw where it lies in the map.
+class Renderer::GroundSink : public SceneSink {
+ public:
+  struct Land {
+    D3D12_VERTEX_BUFFER_VIEW view;
+    D3D12_INDEX_BUFFER_VIEW index;
+    UINT count;
+    bool smooth;
+  };
+  std::vector<Land> land;
+  explicit GroundSink(Renderer& r) : r_(r) { groundOnly = true, castRider = false, castDetail = false; }
+  void draw(const Mesh& mesh, const Matrix&) override {
+    if (!mesh.gpu) return;
+    std::lock_guard<std::mutex> l(r_.meshM_);
+    auto it = r_.meshes_.find(mesh.gpu);
+    if (it != r_.meshes_.end()) land.push_back({it->second.view, it->second.index, it->second.count, smooth_});
+  }
+  void setWater(bool) override {}
+  void setSmooth(bool on) override { smooth_ = on; }
+  void setGhost(float) override {}
+
+ private:
+  Renderer& r_;
+  bool smooth_ = false;
+};
+
+void Renderer::drawGround(const DrawFn& draw, const Matrix& camCull, uint64_t cbAt) {
+  if (groundPieces_.empty()) return;
+  list_->SetGraphicsRootSignature(worldSig_.Get());
+  list_->SetGraphicsRootDescriptorTable(2, srv(kSrvShadow));
+  list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
+  list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+  list_->SetPipelineState(groundPso_.Get());
+  // (Only the maps drawn into change state: the rest stay read.)
+  bool used[kGroundRings] = {};
+  for (const auto& p : groundPieces_) used[p.ring] = true;
+  const auto turn = [&](D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to) {
+    D3D12_RESOURCE_BARRIER b[3 * kGroundRings]{};
+    UINT n = 0;
+    for (int i = 0; i < 3; i++)
+      for (int k = 0; k < kGroundRings; k++)
+        if (used[k]) {
+          b[n].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+          b[n].Transition.pResource = ground_[i].Get();
+          b[n].Transition.Subresource = UINT(k);
+          b[n].Transition.StateBefore = from, b[n].Transition.StateAfter = to;
+          n++;
+        }
+    list_->ResourceBarrier(n, b);
+  };
+  const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rt = D3D12_RESOURCE_STATE_RENDER_TARGET;
+  turn(psr, rt);
+  const D3D12_CPU_DESCRIPTOR_HANDLE d = dsv(kDsvGround);
+  const auto wrapped = [](int a) { return ((a % kGroundTexels) + kGroundTexels) % kGroundTexels; };
+  int ring = -1;
+  for (const auto& p : groundPieces_) {
+    if (p.ring != ring) {
+      ring = p.ring;
+      D3D12_CPU_DESCRIPTOR_HANDLE t[3];
+      for (int i = 0; i < 3; i++) t[i] = rtv(kRtvGround + i * kGroundRings + ring);
+      list_->OMSetRenderTargets(3, t, FALSE, &d);
+      list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * UINT64(kGroundSlot + ring));
+    }
+    const float m = GroundPlan::texel(ring);
+    const float x0 = float(double(p.at.x0) * m), x1 = float(double(p.at.x1) * m), z0 = float(double(p.at.z0) * m), z1 = float(double(p.at.z1) * m);
+    GroundSink sink(*this);
+    draw(Pass::Shadow, groundView((x0 + x1) / 2, groundY_, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2), camCull, sink);
+    // The map's own view starts at its least corner, which lies here in the
+    // texture; what runs off the right or the bottom goes on from the left or
+    // the top: the same again, a whole width over.
+    const GroundPlan::Rect& all = groundPlan_.held(ring);
+    const int ox = wrapped(all.x0), oz = wrapped(all.z0);
+    for (int wz = 0; wz < 2; wz++)
+      for (int wx = 0; wx < 2; wx++) {
+        const int left = ox - wx * kGroundTexels, top = oz - wz * kGroundTexels;
+        const D3D12_RECT sc{std::max(left + p.at.x0 - all.x0, 0), std::max(top + p.at.z0 - all.z0, 0),
+                            std::min(left + p.at.x1 - all.x0, kGroundTexels), std::min(top + p.at.z1 - all.z0, kGroundTexels)};
+        if (sc.right <= sc.left || sc.bottom <= sc.top) continue;
+        const D3D12_VIEWPORT vp{float(left), float(top), float(kGroundTexels), float(kGroundTexels), 0, 1};
+        list_->RSSetViewports(1, &vp);
+        list_->RSSetScissorRects(1, &sc);
+        const float none[4] = {};
+        for (int i = 0; i < 3; i++) list_->ClearRenderTargetView(rtv(kRtvGround + i * kGroundRings + ring), none, 1, &sc);
+        list_->ClearDepthStencilView(d, D3D12_CLEAR_FLAG_DEPTH, 1, 0, 1, &sc);
+        for (const GroundSink::Land& l : sink.land) {
+          float k[kDrawConstants] = {};
+          const Matrix id = MatrixIdentity();
+          std::memcpy(k, &id, sizeof(Matrix));
+          k[17] = l.smooth ? 1.0f : 0.0f;
+          std::memcpy(k + 20, &id, sizeof(Matrix));
+          list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
+          list_->IASetVertexBuffers(0, 1, &l.view);
+          list_->IASetIndexBuffer(&l.index);
+          list_->DrawIndexedInstanced(l.count, 1, 0, 0, 0);
+          drew("kept ground");
+          groundDraws_++;
+        }
+      }
+    groundTexels_ += p.at.area();
+  }
+  turn(rt, psr);
 }
 
 // --- the 2D -------------------------------------------------------------------

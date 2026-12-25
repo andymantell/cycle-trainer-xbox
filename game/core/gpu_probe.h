@@ -96,6 +96,8 @@ struct ProbeSwitches {
   bool clouds = true;  // the volumetric clouds (Renderer::volumetricClouds; off: the old ones)
   bool streams = true;    // the streams worked out (stream_sim.h); false: the land's own drawn there
   bool skyField = true;   // the shade by the sky each place sees (sky_map.h gSkyField)
+  bool groundCache = true;  // the land read from the ground kept round the camera (ground_cache.h gGroundCache)
+  float groundRide = 0;     // that ground's strips drawn as if riding this fast, m/s (gGroundRide)
   bool realWater = true;  // waves, soft mirrors and surf (lighting.h gRealWater)
   bool oneWind = true;  // one wind for everything (wind.h)
   bool farCover = true;  // the far land's cover (lighting.h gFarCover)

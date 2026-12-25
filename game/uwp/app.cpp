@@ -644,6 +644,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gWaterChop = la.demo.waterChop;
           gRealWater = la.demo.realWater;
           gSkyField = la.demo.skyField;
+          gGroundCache = la.demo.groundCache;
+          gGroundWhole = true;  // (a still: not a frame\'s share at a time)
           gOneWind = la.demo.oneWind;
           gFarCrags = la.demo.farCrags;
         }
@@ -804,7 +806,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       frames++;
       if (now - fpsFrom >= 10) {
         const int fps = int(frames / (now - fpsFrom) + 0.5);
-        log("fps " + std::to_string(fps) + "; " + renderer.gpuLine() + "; " + renderer.drawLine() + "; " + renderer.skyLine() + game.where());
+        log("fps " + std::to_string(fps) + "; " + renderer.gpuLine() + "; " + renderer.drawLine() + "; " + renderer.groundLine() + renderer.skyLine() + game.where());
         log(renderer.meshHeapLine());
         if (const std::string t = renderer.meshTrouble(); t != meshTrouble) log(meshTrouble = t);
         frames = 0, fpsFrom = now;

@@ -350,6 +350,8 @@ int main(int argc, char** argv) {
         gWaterChop = la.demo.waterChop;
         gRealWater = la.demo.realWater;
         gSkyField = la.demo.skyField;
+        gGroundCache = la.demo.groundCache;
+        gGroundWhole = true;  // (a still: not a frame\'s share at a time)
         gOneWind = la.demo.oneWind;
         gFarCrags = la.demo.farCrags;
         hud = a.hud && la.hud;

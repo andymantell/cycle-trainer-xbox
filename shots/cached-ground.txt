@@ -1,0 +1,15 @@
+# The land from the ground kept round the camera (after) against worked out per pixel (before): the pictures should match. Delete before merging.
+cg-moor-before --bike mtb --mode rolling --biome moor --seed 6 --view chase --s 1000 --frames 12 --ground-cache off
+cg-moor-after --bike mtb --mode rolling --biome moor --seed 6 --view chase --s 1000 --frames 12 --ground-cache on
+cg-moor-first-before --bike mtb --mode rolling --biome moor --seed 6 --view first --s 1000 --frames 12 --ground-cache off
+cg-moor-first-after --bike mtb --mode rolling --biome moor --seed 6 --view first --s 1000 --frames 12 --ground-cache on
+cg-canyon-before --bike mtb --mode rolling --biome canyon --seed 7 --view chase --s 900 --frames 12 --ground-cache off
+cg-canyon-after --bike mtb --mode rolling --biome canyon --seed 7 --view chase --s 900 --frames 12 --ground-cache on
+cg-alpine-before --bike mtb --mode rolling --biome alpine --seed 3 --view chase --s 1000 --frames 12 --ground-cache off
+cg-alpine-after --bike mtb --mode rolling --biome alpine --seed 3 --view chase --s 1000 --frames 12 --ground-cache on
+cg-autumn-before --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1000 --frames 12 --ground-cache off
+cg-autumn-after --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1000 --frames 12 --ground-cache on
+cg-rainforest-before --bike mtb --mode rolling --biome rainforest --seed 6 --view chase --s 1000 --frames 12 --ground-cache off
+cg-rainforest-after --bike mtb --mode rolling --biome rainforest --seed 6 --view chase --s 1000 --frames 12 --ground-cache on
+cg-spring-rain-before --bike mtb --mode rolling --biome spring --seed 5 --view first --s 1000 --weather rain --frames 12 --ground-cache off
+cg-spring-rain-after --bike mtb --mode rolling --biome spring --seed 5 --view first --s 1000 --weather rain --frames 12 --ground-cache on

@@ -1059,11 +1059,138 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
   }
 }
 
+#if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS) && !defined(PLANT_PASS)
+#include "ground_cache.hlsli"
+// --- the land's own surface, in three steps: all of it that stays as it is
+// from frame to frame. main works it out per pixel, or reads it from the
+// kept ground (ground_cache.hlsli), which ground_ps drew with these same
+// steps. What changes with the view, the wind or the weather is main's.
+
+// A trail's bare earth in what the land is made of (i.matA, i.matB).
+void trailEarth(inout VOut i, float bare) {
+  const uint slot = uint(trailLook.w);
+  i.matA *= 1.0 - bare;
+  i.matB *= 1.0 - bare;
+  i.matA += bare * float4(slot == 0, slot == 1, slot == 2, slot == 3);
+  i.matB += bare * float3(slot == 4, slot == 5, slot == 6);
+}
+
+// A trail's ribbon worn to bare earth (kTrailU): what it is made of there
+// (i.matA, i.matB), its colour and normal; bare: how much is bare earth.
+void trailSkin(inout VOut i, float dist, inout float3 albedo, inout float3 n, out float bare, out float groove, out float crease) {
+  crease = 0.0;
+  const float off = i.uv.x - kTrailU;
+  const float wet = i.uv.y > 0.5 ? saturate(i.uv.y - 1.0) : 0.0;
+  bare = trailBare(off, i.world.xz, wet, dist);
+  // (Leaves lying over it: that much back to the land's own look, the
+  // litter round it; not in the mud, which they sink into.)
+  bare *= 1.0 - trailLeafCover(off, i.world.xz, trailSurf.y) * (1.0 - smoothstep(0.1, 0.4, wet));
+  trailEarth(i, bare);
+  const float3 c = i.col.rgb;
+  const float green = saturate((c.g - 0.5 * (c.r + c.b)) * (255.0 / 45.0));
+  const float3 earth = toLinear(trailLook.rgb);
+  albedo = lerp(albedo, earth, bare * lerp(0.45, 0.85, green)) * (1.0 - 0.06 * bare);
+  // (Wet: darker, richer mud, trodden out over the scuffs.)
+  const float3 mud = lerp(earth * 0.55, float3(0.042, 0.02, 0.008), 0.45);
+  albedo = lerp(albedo, mud, bare * smoothstep(0.0, 0.35, wet) * 0.8);
+  groove = trailGroove(off, i.world.xz, wet) * bare * (1.0 - smoothstep(25.0, 60.0, dist));
+  // Its packed middle: trodden hard, paler and greyer (trailSurf.z, towards trailWorn).
+  const float packed = trailSurf.z * bare * (1.0 - smoothstep(0.0, 0.35, wet)) *
+                       saturate(1.2 - abs(off) / max(0.12, 0.14 * trailWidthAt(i.world.xz)));
+  albedo = lerp(albedo, toLinear(trailWorn.rgb), packed * 0.55);
+  // Stones the tyres have worn the soil off: cobbles and grit in the
+  // bare earth, each its own shade, round-shouldered (their tops tilt the
+  // light; shadowed where they meet the soil). Close by only: past 35 m
+  // they're the photo's own speckle.
+  [branch] if (trailSurf.x > 0.0 && bare > 0.05 && dist < 35.0) {
+    float3 ts;
+    const float stone = trailStone(i.world.xz, trailSurf.x * (1.0 - 0.7 * smoothstep(0.1, 0.5, wet)), ts) * bare *
+                        (1.0 - smoothstep(20.0, 35.0, dist));
+    const float3 grey = toLinear(lerp(trailWorn.rgb, float3(0.62, 0.61, 0.58), 0.45)) * lerp(0.7, 1.25, ts.z);
+    albedo = lerp(albedo, grey, stone * 0.85);
+    n = normalize(n + float3(ts.x, 0.0, ts.y) * stone);
+    crease = 0.45 * saturate(stone * 4.0) * (1.0 - stone);  // (the crease round each)
+    groove *= 1.0 - stone;
+  }
+}
+
+// The land's photos, with the woodland floor over them. turn: the floor's
+// dither, this frame's (0: always the same); floorK: how much floor.
+Surface landSkin(VOut i, Grads g, float3 n, float3 geomN, float3 albedo, float dist, float bare, float turn, out float floorK) {
+  floorK = 0.0;
+  // The woodland floor under the trees (floorCover): litter over the
+  // land, as material()'s patches, the trail's bare earth left clear.
+  // (Over the trail's ribbon too, which carries the land beside the
+  // line: the floor stops at its bare earth, by the wear's own ragged
+  // edge. Leaving the whole ribbon out drew a band with straight edges
+  // down the trail: Xbox, volcano woods.)
+  float4 floorIn = 0.0;
+  [branch] if (floorLook.w > 0.5 && i.uv.x > 1.5 && dist < 150.0) {
+    const float steep = smoothstep(0.75, 0.55, geomN.y);
+    // (Up to the trail's bare earth, by its own ragged edge: not by the
+    // Dirt weight, which the ribbon carries across its whole width and
+    // which left a dark band of bare land beside the trail.)
+    floorIn.x = floorCover(i.world, saturate(i.matA.x * 1.5), steep) * (1.0 - smoothstep(110.0, 150.0, dist)) *
+                (1.0 - smoothstep(0.02, 0.3, bare));
+    // Which of its two layers this pixel shows: in drifts, mixed by a
+    // dither each frame (the antialiasing blends it) so no line shows.
+    // (In the kept ground it is the same dither for good, texel by texel.)
+    const float second = smoothstep(0.3, 0.7, noise2(i.world.xz * floorTile.w + 17.0) * 0.7 + noise2(i.world.xz * floorTile.w * 3.1 + 4.0) * 0.3);
+    const float2 px = i.pos.xy + 5.588238 * turn;
+    const float d = frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715))));
+    floorIn.y = frac(d * 7.13 + 0.37) < second ? 1.0 : 0.0;
+    floorIn.w = d < smoothstep(0.02, 0.5, floorIn.x) ? 1.0 : 0.0;
+    floorIn.z = saturate(noise2(i.world.xz * 0.19 + 13.0) * 0.7 + noise2(i.world.xz * 0.8 + 2.0) * 0.3);
+    floorIn.z = smoothstep(0.2, 0.8, floorIn.z);
+    floorK = saturate(floorIn.x);
+  }
+  return blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist, floorIn);
+}
+
+// What marks it: the tyres' grooves, a cliff's strata and its varnish.
+void landMarks(inout Surface surf, VOut i, Grads g, float3 geomN, float groove, float crease) {
+  // (The tyres' grooves pressed into the bare line: darker in their bottoms.)
+  surf.albedo *= 1.0 - 0.22 * groove;
+  surf.ao *= (1.0 - 0.3 * groove) * (1.0 - crease);
+  // Sandstone strata: on steep rock in the red-rock country, the layers
+  // the sand was laid down in, level across every cliff (by height, with
+  // only a slight warp): beds of different thickness and shade, a thin
+  // dark bedding plane between them, and broad formations of paler and
+  // deeper rock over them, as on the Colorado Plateau's walls.
+  // (How steep: by the triangle's own facing too, which on the big
+  // triangles far off can be a cliff where the smoothed normal isn't.)
+  const float upY = min(abs(geomN.y), abs(normalize(cross(g.dx, g.dy)).y));
+  [branch] if (varnish > 0.0 && i.matA.x > 0.3 && upY < 0.8) {
+    float y = i.world.y + (noise2(i.world.xz * 0.004) - 0.5) * 6.0;
+    float t = y / 1.7;
+    float id = floor(t + 0.35 * noise2(float2(floor(t), 3.1)));  // uneven bed thickness
+    float f = frac(t);
+    float bed = hash21(float2(id, 11.7));
+    float3 shadeBed = lerp(float3(0.86, 0.74, 0.66), float3(1.12, 1.07, 0.98), bed);
+    float plane = 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.07, f)) * (0.5 + 0.5 * hash21(float2(id, 5.3)));
+    float formation = noise2(float2(y / 23.0, 1.7));  // tens of metres: pale and deep formations
+    float3 shadeForm = lerp(float3(0.92, 0.80, 0.74), float3(1.18, 1.10, 1.0), smoothstep(0.3, 0.75, formation));
+    float k = i.matA.x * smoothstep(0.8, 0.55, upY) * varnish;
+    surf.albedo *= lerp(float3(1, 1, 1), shadeBed * shadeForm * plane, k);
+  }
+  // Desert varnish: on steep rock, dark streaks running down from the
+  // rims where water ran, in bands of different lengths across the face.
+  [branch] if (varnish > 0.0 && i.matA.x > 0.3 && upY < 0.6) {
+    float2 across = normalize(float2(-geomN.z, geomN.x) + 1e-4);
+    float u = dot(i.world.xz, across);
+    float streak = noise2(float2(u * 0.55, i.world.y * 0.025)) * 0.65 + noise2(float2(u * 2.1, i.world.y * 0.06)) * 0.35;
+    float reach = noise2(float2(u * 0.12, 7.3));  // how far down this stretch of rim it runs
+    float k = smoothstep(0.45, 0.75, streak) * smoothstep(0.6, 0.3, upY) * lerp(0.5, 1.0, reach) * i.matA.x * varnish;
+    surf.albedo = lerp(surf.albedo, surf.albedo * float3(0.32, 0.26, 0.24), k * 0.75);
+  }
+}
+#endif
+
 #if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS)
 POut lit(VOut i, Grads g, POut o, Surface surf, float3 albedo, float3 n, float3 geomN, float trans, float nap, float metal,
          float shine, float mirrorK, bool plant, bool impostor, bool photo, float3 toCam, float dist);  // (after main)
 #endif
-#if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS) && !defined(PLANT_PASS)  // (water_ps, particle_ps, grass_ps and plant_ps shaders have their own main, and the helpers above)
+#if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS) && !defined(PLANT_PASS) && !defined(GROUND_PASS)  // (water_ps, particle_ps, grass_ps, plant_ps and ground_ps shaders have their own main, and the helpers above)
 POut main(VOut i) {
   POut o;
   shaftAt = shadowDither(i.pos.xy);
@@ -1115,7 +1242,7 @@ POut main(VOut i) {
   float3 geomN = n;
   bool photo = materials > 0.5 && i.mat > 0 && i.mat < kPlantMaterial && water < 0.5 && ghost <= 0.0;
   Surface surf;
-  surf.albedo = albedo, surf.n = n, surf.rough = 0.9, surf.ao = 1.0;
+  surf.albedo = albedo, surf.n = n, surf.rough = 0.9, surf.ao = 1.0, surf.height = 0.0;
   float trans = 0.0;
   float shine = 0.0;  // how much the wet surface mirrors the sky (the weather's puddles)
   float nap = 0.0, metal = 0.0;  // the rider and the bike: how much it is cloth, bare metal (riderLayers)
@@ -1130,75 +1257,21 @@ POut main(VOut i) {
   float groove = 0.0, crease = 0.0;
   float trailBareHere = 0.0;  // the trail's bare earth here (0..1; set below)
   float floorK = 0.0;  // how much of the woodland floor covers the land here (floorCover)
+  // The land from the ground kept round the camera, where it holds it.
+  bool kept = false;
+#ifndef IMPOSTOR_PASS
+  [branch] if (photo && groundAt.w > 0.5 && i.uv.x > 1.5) kept = keptGround(i.world, geomN, g, i.pos.xy, surf, trailBareHere, floorK);
+#endif
   [branch] if (onTrail) {
-    const float off = i.uv.x - kTrailU;
-    const float wet = i.uv.y > 0.5 ? saturate(i.uv.y - 1.0) : 0.0;
-    float bare = trailBare(off, i.world.xz, wet, dist);
-    // (Leaves lying over it: that much back to the land's own look, the
-    // litter round it; not in the mud, which they sink into.)
-    bare *= 1.0 - trailLeafCover(off, i.world.xz, trailSurf.y) * (1.0 - smoothstep(0.1, 0.4, wet));
-    trailBareHere = bare;
-    const uint slot = uint(trailLook.w);
-    i.matA *= 1.0 - bare;
-    i.matB *= 1.0 - bare;
-    i.matA += bare * float4(slot == 0, slot == 1, slot == 2, slot == 3);
-    i.matB += bare * float3(slot == 4, slot == 5, slot == 6);
-    const float3 c = i.col.rgb;
-    const float green = saturate((c.g - 0.5 * (c.r + c.b)) * (255.0 / 45.0));
-    const float3 earth = toLinear(trailLook.rgb);
-    albedo = lerp(albedo, earth, bare * lerp(0.45, 0.85, green)) * (1.0 - 0.06 * bare);
-    // (Wet: darker, richer mud, trodden out over the scuffs.)
-    const float3 mud = lerp(earth * 0.55, float3(0.042, 0.02, 0.008), 0.45);
-    albedo = lerp(albedo, mud, bare * smoothstep(0.0, 0.35, wet) * 0.8);
-    groove = trailGroove(off, i.world.xz, wet) * bare * (1.0 - smoothstep(25.0, 60.0, dist));
-    // Its packed middle: trodden hard, paler and greyer (trailSurf.z, towards trailWorn).
-    const float packed = trailSurf.z * bare * (1.0 - smoothstep(0.0, 0.35, wet)) *
-                         saturate(1.2 - abs(off) / max(0.12, 0.14 * trailWidthAt(i.world.xz)));
-    albedo = lerp(albedo, toLinear(trailWorn.rgb), packed * 0.55);
-    // Stones the tyres have worn the soil off: cobbles and grit in the
-    // bare earth, each its own shade, round-shouldered (their tops tilt the
-    // light; shadowed where they meet the soil). Close by only: past 35 m
-    // they're the photo's own speckle.
-    [branch] if (trailSurf.x > 0.0 && bare > 0.05 && dist < 35.0) {
-      float3 ts;
-      const float stone = trailStone(i.world.xz, trailSurf.x * (1.0 - 0.7 * smoothstep(0.1, 0.5, wet)), ts) * bare *
-                          (1.0 - smoothstep(20.0, 35.0, dist));
-      const float3 grey = toLinear(lerp(trailWorn.rgb, float3(0.62, 0.61, 0.58), 0.45)) * lerp(0.7, 1.25, ts.z);
-      albedo = lerp(albedo, grey, stone * 0.85);
-      n = normalize(n + float3(ts.x, 0.0, ts.y) * stone);
-      surf.n = n;
-      crease = 0.45 * saturate(stone * 4.0) * (1.0 - stone);  // (the crease round each)
-      groove *= 1.0 - stone;
+    [branch] if (kept) {
+      trailEarth(i, trailBareHere);
+    } else {
+      trailSkin(i, dist, albedo, n, trailBareHere, groove, crease);
+      surf.albedo = albedo, surf.n = n;
     }
-    surf.albedo = albedo;
   }
   if (photo) {
-    // The woodland floor under the trees (floorCover): litter over the
-    // land, as material()'s patches, the trail's bare earth left clear.
-    // (Over the trail's ribbon too, which carries the land beside the
-    // line: the floor stops at its bare earth, by the wear's own ragged
-    // edge. Leaving the whole ribbon out drew a band with straight edges
-    // down the trail: Xbox, volcano woods.)
-    float4 floorIn = 0.0;
-    [branch] if (floorLook.w > 0.5 && i.uv.x > 1.5 && dist < 150.0) {
-      const float steep = smoothstep(0.75, 0.55, geomN.y);
-      // (Up to the trail's bare earth, by its own ragged edge: not by the
-      // Dirt weight, which the ribbon carries across its whole width and
-      // which left a dark band of bare land beside the trail.)
-      floorIn.x = floorCover(i.world, saturate(i.matA.x * 1.5), steep) * (1.0 - smoothstep(110.0, 150.0, dist)) *
-                  (1.0 - smoothstep(0.02, 0.3, trailBareHere));
-      // Which of its two layers this pixel shows: in drifts, mixed by a
-      // dither each frame (the antialiasing blends it) so no line shows.
-      const float second = smoothstep(0.3, 0.7, noise2(i.world.xz * floorTile.w + 17.0) * 0.7 + noise2(i.world.xz * floorTile.w * 3.1 + 4.0) * 0.3);
-      const float2 px = i.pos.xy + 5.588238 * lightLook.w;
-      const float d = frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715))));
-      floorIn.y = frac(d * 7.13 + 0.37) < second ? 1.0 : 0.0;
-      floorIn.w = d < smoothstep(0.02, 0.5, floorIn.x) ? 1.0 : 0.0;
-      floorIn.z = saturate(noise2(i.world.xz * 0.19 + 13.0) * 0.7 + noise2(i.world.xz * 0.8 + 2.0) * 0.3);
-      floorIn.z = smoothstep(0.2, 0.8, floorIn.z);
-      floorK = saturate(floorIn.x);
-    }
-    surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist, floorIn);
+    [branch] if (!kept) surf = landSkin(i, g, n, geomN, albedo, dist, trailBareHere, lightLook.w, floorK);
     // The far land's cover (farcover.hlsli): its woods' crowns, fields and
     // patches. Land only (2 + metres above the water in u; not the
     // trail's ribbon); fields and lone trees only out in the skirt (v 0.05
@@ -1211,40 +1284,7 @@ POut main(VOut i) {
       const float3 covered = farCover(i.world, n, surf.albedo, woods, foot, sunDir, look, farColA.rgb, farColB.rgb, farColA.w);
       surf.albedo = lerp(surf.albedo, covered, smoothstep(100.0, 350.0, dist));
     }
-    // (The tyres' grooves pressed into the bare line: darker in their bottoms.)
-    surf.albedo *= 1.0 - 0.22 * groove;
-    surf.ao *= (1.0 - 0.3 * groove) * (1.0 - crease);
-    // Sandstone strata: on steep rock in the red-rock country, the layers
-    // the sand was laid down in, level across every cliff (by height, with
-    // only a slight warp): beds of different thickness and shade, a thin
-    // dark bedding plane between them, and broad formations of paler and
-    // deeper rock over them, as on the Colorado Plateau's walls.
-    // (How steep: by the triangle's own facing too, which on the big
-    // triangles far off can be a cliff where the smoothed normal isn't.)
-    const float upY = min(abs(geomN.y), abs(normalize(cross(g.dx, g.dy)).y));
-    [branch] if (varnish > 0.0 && i.matA.x > 0.3 && upY < 0.8) {
-      float y = i.world.y + (noise2(i.world.xz * 0.004) - 0.5) * 6.0;
-      float t = y / 1.7;
-      float id = floor(t + 0.35 * noise2(float2(floor(t), 3.1)));  // uneven bed thickness
-      float f = frac(t);
-      float bed = hash21(float2(id, 11.7));
-      float3 shadeBed = lerp(float3(0.86, 0.74, 0.66), float3(1.12, 1.07, 0.98), bed);
-      float plane = 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.07, f)) * (0.5 + 0.5 * hash21(float2(id, 5.3)));
-      float formation = noise2(float2(y / 23.0, 1.7));  // tens of metres: pale and deep formations
-      float3 shadeForm = lerp(float3(0.92, 0.80, 0.74), float3(1.18, 1.10, 1.0), smoothstep(0.3, 0.75, formation));
-      float k = i.matA.x * smoothstep(0.8, 0.55, upY) * varnish;
-      surf.albedo *= lerp(float3(1, 1, 1), shadeBed * shadeForm * plane, k);
-    }
-    // Desert varnish: on steep rock, dark streaks running down from the
-    // rims where water ran, in bands of different lengths across the face.
-    [branch] if (varnish > 0.0 && i.matA.x > 0.3 && upY < 0.6) {
-      float2 across = normalize(float2(-geomN.z, geomN.x) + 1e-4);
-      float u = dot(i.world.xz, across);
-      float streak = noise2(float2(u * 0.55, i.world.y * 0.025)) * 0.65 + noise2(float2(u * 2.1, i.world.y * 0.06)) * 0.35;
-      float reach = noise2(float2(u * 0.12, 7.3));  // how far down this stretch of rim it runs
-      float k = smoothstep(0.45, 0.75, streak) * smoothstep(0.6, 0.3, upY) * lerp(0.5, 1.0, reach) * i.matA.x * varnish;
-      surf.albedo = lerp(surf.albedo, surf.albedo * float3(0.32, 0.26, 0.24), k * 0.75);
-    }
+    [branch] if (!kept) landMarks(surf, i, g, geomN, groove, crease);
     // The land's own grass, under the leaves and past them (not a stone's). The trail's
     // strip (v of 1 and up) takes it too wherever it carries grass, so its edges match
     // the land beside them; its bare earth is left alone by the Dirt weight inside.

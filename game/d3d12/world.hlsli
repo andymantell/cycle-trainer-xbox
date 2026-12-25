@@ -173,6 +173,11 @@ cbuffer Frame : register(b0) {
   // (core/sky_map.h), its corner (x, z) and 1 / its spans.
   float4 skyField;
   float4 skyWide;
+  // The kept ground (ground_cache.hlsli): x its finest map's texel (m), y
+  // while a map is drawn, how far off it is looked at from (m), w 1 on; and
+  // the ground each map holds: its corners' (x, z), least then most.
+  float4 groundAt;
+  float4 groundRing[8];
 };
 #include "wind.hlsli"
 // The contact shadows (contact_cs): 1 lit, 0 in one; at the scene's size.

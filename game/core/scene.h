@@ -81,6 +81,9 @@ class SceneSink {
   // the still world drawn (castWorld) on the frames it is redrawn, and the
   // rider (castRider) every frame over a copy of it.
   bool castWorld = true, castRider = true;
+  // Set while the kept ground is drawn (ground_cache.h): only the land and
+  // what lies on it as land does (Scenery::groundTiles).
+  bool groundOnly = false;
   // The small things on the ground (Scenery::detail) drawn too (not into
   // the canopy map, which wants only what stands overhead: the trees).
   bool castDetail = true;

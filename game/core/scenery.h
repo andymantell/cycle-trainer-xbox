@@ -33,6 +33,11 @@ struct Scenery {
   Mesh clouds[2]{};
   std::vector<Cloud> cloudList;
   TiledSoup soup{64, true};  // full detail and far stand-ins
+  // The trail's ribbon and what else lies on the land as part of it (texture
+  // coordinates as the land's: world_ps), again on its own, for the kept
+  // ground (ground_cache.h), which wants it without what stands round it.
+  TiledSoup groundSoup{64};
+  std::vector<Tile> groundTiles;
   float nearReach = 0;       // full detail kept this far from the road (metres)
   // The plants, rocks and logs scattered about: where each stands (x, z)
   // and how far its foot reaches: x, z, radius.
@@ -185,6 +190,7 @@ struct Scenery {
   std::map<std::pair<int, int>, std::vector<int>> tileAt;
 
   void noteStanding(const Terrain& t);
+  void noteGround();  // groundSoup, from soup
   void upload();
   void queueUpload(UploadQueue& q);  // the same, a tile at a time
   // (Both send the far layer only: Stage::streamNear sends full detail.)

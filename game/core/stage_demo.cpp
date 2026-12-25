@@ -1,4 +1,6 @@
 #include "stage_demo.h"
+
+#include "ground_cache.h"
 #include "geo_cull.h"
 #include "threads.h"
 #include "walls.h"
@@ -33,7 +35,7 @@
 
 const char* const kDemoOptionNames[] = {"--leaves", "--leaf-edges", "--leaf-flutter", "--leaf-reach", "--gpu-cull", "--patch-error", "--mesh-error", "--deadwood",
                                         "--mode", "--seed", "--biome", "--weather", "--bike", "--rivers", "--quality", "--friend",
-                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--sky-field", "--streams", "--grass", "--flowers", "--grass-reach", "--grass-cull", "--grass-fine", "--grass-first", "--ground-reads", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--boles", "--plant-shader", "--moss", "--walls", "--trail", "--trail-look", "--ruts", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--wind", "--crags", "--still", "--rider-mud", nullptr};
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--sky-field", "--ground-cache", "--streams", "--grass", "--flowers", "--grass-reach", "--grass-cull", "--grass-fine", "--grass-first", "--ground-reads", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--boles", "--plant-shader", "--moss", "--walls", "--trail", "--trail-look", "--ruts", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--wind", "--crags", "--still", "--rider-mud", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -113,6 +115,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--water-chop") o.waterChop = v != "off";
   else if (key == "--water") o.realWater = v != "old";
   else if (key == "--sky-field") o.skyField = v != "off";
+  else if (key == "--ground-cache") o.groundCache = v != "off";
   else if (key == "--wind") o.oneWind = v != "old";
   else if (key == "--streams") o.streams = v != "old";
   else if (key == "--rivers") o.rivers = v != "old";
@@ -248,6 +251,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gWaterChop = o.waterChop;
   gRealWater = o.realWater;
   gSkyField = o.skyField;
+  gGroundCache = o.groundCache;
   gOneWind = o.oneWind;
   gStreams = o.streams;
   gRivers = o.rivers;
@@ -758,6 +762,8 @@ StageShot StageDemo::shot(int w, int h) {
     gFarCover = sw.farCover && o_.farCover;
     gRealWater = sw.realWater && o_.realWater;
     gSkyField = sw.skyField && o_.skyField;
+    gGroundCache = sw.groundCache && o_.groundCache;
+    gGroundRide = sw.groundRide;
     gOneWind = sw.oneWind && o_.oneWind;
     gLodFade = sw.lodFade && o_.lodFade;
     gLodFadeParts = sw.lodFadeParts;

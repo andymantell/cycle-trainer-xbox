@@ -5137,6 +5137,29 @@ void Scenery::noteStanding(const Terrain& t) {
   standing.shrink_to_fit();
 }
 
+void Scenery::noteGround() {
+  groundSoup = TiledSoup{64};
+  const TiledSoup& all = soup;
+  for (const Soup* s : all.soups()) {
+    if (s->uv.size() != s->pos.size() || s->mat.size() != s->pos.size()) continue;
+    for (size_t i = 0; i + 2 < s->pos.size(); i += 3) {
+      bool land = true;
+      for (size_t v = i; v < i + 3; v++) land = land && s->uv[v].x > 1.5f && s->mat[v] >= mat(Material::Rock) && s->mat[v] <= mat(Material::Snow);
+      if (!land) continue;
+      Soup& to = groundSoup.at(s->pos[i]);
+      to.tri(s->pos[i], s->pos[i + 1], s->pos[i + 2], &s->col[i], &s->mat[i]);
+      const size_t n = to.pos.size() - 3;
+      to.uv.resize(n + 3), to.nrm.resize(n + 3), to.blend.resize(n + 3);
+      for (size_t v = 0; v < 3; v++) {
+        to.uv[n + v] = s->uv[i + v];
+        to.nrm[n + v] = i + v < s->nrm.size() ? s->nrm[i + v] : Vector3{0, 0, 0};
+        to.blend[n + v] = i + v < s->blend.size() ? s->blend[i + v] : uint16_t(0);
+      }
+    }
+  }
+  groundSoup.shrink();
+}
+
 void Scenery::upload() {
   UploadQueue q;
   queueUpload(q);
@@ -5145,6 +5168,7 @@ void Scenery::upload() {
 
 void Scenery::queueUpload(UploadQueue& q) {
   soup.queueUpload(tiles, q, false, &farGroups);  // full detail is streamed in round the rider
+  groundSoup.queueUpload(groundTiles, q);
   tileAt.clear();
   for (size_t i = 0; i < tiles.size(); i++) tileAt[{tiles[i].kx, tiles[i].kz}].push_back(int(i));
   for (int k = 0; k < 2; k++) part("cloud_" + std::to_string(k)).queueUpload(clouds[k], q);
@@ -5157,6 +5181,7 @@ void Scenery::unload() {
   unloadTiles(tiles);
   tileAt.clear();
   unloadGroups(farGroups);
+  unloadTiles(groundTiles);
   for (auto& m : clouds) UnloadMesh(m), m = Mesh{};
   grass.unload();
   detail.unload();

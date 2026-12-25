@@ -73,6 +73,17 @@ BlockView blockOf(const Stage& st) {
 void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, const Matrix& camViewProj,
                const Camera3D& cam, float viewRadius, float clock, const Rider* rider, const Ride* ride, Matrix bike,
                const std::string& lod, const ViewTuning& tune, const GhostDraw& ghost) {
+  if (sink.groundOnly) {
+    // (The land in full, however far: it has the one level.)
+    const Matrix here = MatrixIdentity();
+    sink.setSmooth(st.terrain->smooth);
+    for (const std::vector<Tile>* tiles : {&st.terrain->tiles, &st.terrain->skirt, &st.scenery.groundTiles}) {
+      if (tiles == &st.scenery.groundTiles) sink.setSmooth(false);  // (it brings its own normals)
+      for (const Tile& tile : *tiles)
+        if (tile.mesh.vertexCount && boxInView(tile.box, viewProj)) sink.draw(tile.mesh, here);
+    }
+    return;
+  }
   // A tile is drawn if it is near enough and some of it is inside this
   // pass's view (the camera's, or the box the sun's shadow map covers);
   // close to the camera in full, further off as its far stand-ins.
