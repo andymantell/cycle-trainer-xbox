@@ -37,6 +37,7 @@ import build_dunes_trees as bdt  # noqa: E402
 import build_fjord_trees as bft  # noqa: E402
 import build_med_trees as bmt  # noqa: E402
 import build_oak as bo  # noqa: E402
+import build_rftrees as brf  # noqa: E402
 import build_rotorua_trees as brt  # noqa: E402
 import build_sakura_trees as bst  # noqa: E402
 import build_savanna_trees as bvt  # noqa: E402
@@ -116,6 +117,12 @@ TREES = {
     # Pinyon: small rough scales on a crooked stem.
     "edulis": dict(scan="pine_bark", of=bct, fit=True, relief=0.035, roots=((5, 8), (0.1, 0.28), (0.16, 0.28), (0.1, 0.32)),
                    flutes=((0.02, 0.05), (0.25, 0.45)), burrs=((0, 3), (0.03, 0.07), (0.08, 0.16)), scars=((2, 5), (0.05, 0.1), 0.035), lumps=(0.06, 0.03)),
+    # The rainforest's, on buttresses (class Buttressed): the plates build_rftrees.py grows out of its trunks, here in some
+    # hundreds of points round. "ribs": how far the plates' ridges stand out on up the trunk.
+    "gavilan": dict(scan="tree_bark_03", of=brf, relief=0.028, ribs=0.07, lumps=(0.09, 0.04)),
+    "virola": dict(scan="japanese_hackberry_bark", of=brf, relief=0.014, ribs=0.07, lumps=(0.08, 0.03)),
+    "ceiba": dict(scan="chinese_hackberry_bark", of=brf, wraps=4, relief=0.012, ribs=0.12, lumps=(0.14, 0.05)),
+    "almendro": dict(scan=brf.SCANS["almendro"], of=brf, wraps=4, relief=0.024, ribs=0.13, lumps=(0.14, 0.05)),
 }
 for _tree, _kind in TREES.items():
     if "of" in _kind:
@@ -309,6 +316,149 @@ class Bole:
         return p.astype(np.float32), n.astype(np.float32), t.astype(np.float32), f
 
 
+def there_and_back(t):
+    """0 up to 1 and back down again: the scan laid there and back, so that it has no edge."""
+    t = np.mod(t, 2.0)
+    return np.where(t > 1, 2 - t, t)
+
+
+class Buttressed:
+    """A rainforest tree's foot: build_rftrees.bole's rings, close together and each with as many points, spread from the
+    tips of the buttresses to the hollows between them; the plates a little thicker than the tree's own, which stay inside
+    them, with lesser ones between, uneven crests, roots that run on from their feet, ridges that run on up the trunk, and the bark on it all."""
+    AROUND, UP = 504, 128
+
+    def __init__(self, P, kind, sk):
+        self.P, self.kind, self.seed, self.wraps = P, kind, P["seed"], kind.get("wraps", WRAPS)
+        self.fins = [dict(f, t=f["t"] + 0.045, R0=f["R"], R=f["R"] + 0.08, H=f["H"] * 1.03, F=f["F"] + 0.12) for f in brf.fins_of(P, P["seed"] * 3 + 1)]
+        rng, big = np.random.default_rng(self.seed + 90), self.fins
+        own, B = self.fins, P["butt"]
+        top = max(f["H"] for f in own) * 1.02
+        self.pts, self.rad = [q[0] for q in sk[0]["secs"]], [q[2] for q in sk[0]["secs"]]
+        # (The tree's own foot, ring by ring as brf.bole lays it.)
+        self.own_at = np.array([0.0, 0.1, 0.28, 0.55, 0.95, 1.5, 2.25, 3.25, 4.6, 6.2, 7.5] if top > 4 else [0.0, 0.25, 0.8, 1.7, 3.0, 4.9, 7.5]) * top / 7.5
+        self.own = np.array([brf.bole_ring(*self.axis(h, 0), h, own, B.get("fin_d", [0.0, 0.15, 0.5, 1.0]), B.get("arc", 2), B.get("prof", 2.0), B.get("toe", 0.0))[0]
+                             for h in self.own_at])[:, :, [0, 2]]
+        for f, g in zip(big, big[1:] + [dict(big[0], az=big[0]["az"] + 2 * math.pi)]):
+            k = rng.uniform(0.28, 0.5)
+            self.fins = self.fins + [dict(f, az=f["az"] + (g["az"] - f["az"]) * rng.uniform(0.38, 0.62), R=f["R"] * k, R0=f["R"] * k, H=f["H"] * rng.uniform(0.3, 0.62), t=f["t"] * 0.8,
+                                          F=0.6 * f["F"], A=0.5 * f["A"] * k, ph=rng.uniform(0, 6))]
+        self.fins = sorted(self.fins, key=lambda f: f["az"])  # (the first stays the first)
+        self.top = max(f["H"] for f in self.fins) * 1.15 + 1.6
+        self.cols = self.AROUND // (2 * len(self.fins)) * 2 * len(self.fins)
+
+    def axis(self, h, more=0.02):
+        """The trunk's middle and radius at height h."""
+        c, _, r = brf._along(self.pts, self.rad, h)
+        return c, max(r, 0.01) * (1 + self.P.get("flare", 0.2) * math.exp(-h / 0.7)) + more
+
+    def ring(self, y, share):
+        """The outline at height y: points in the plane, and how far round (in turns, a plate's sides laid out flat), from a
+        fin's tip to the hollow and on to the next tip, `share` of a ring's points each."""
+        B, h = self.P["butt"], max(y, 0.0)
+        c, r = self.axis(h)
+        some = lambda k, often: float(rough(np.array([[h * often, k * 7.7, 0.3]]), self.seed + 6)[0])
+        # (Crests that rise and dip, and a root running on along the ground from each foot.)
+        fins = [dict(f, R=f["R"] * (1 + (0.16 * some(k, 1.3) + 0.1 * some(k + 40, 4.1)) * min(1, h / 0.5)) + 0.3 * f["R"] ** 0.5 * math.exp(-h / 0.16),
+                     t=f["t"] * (0.92 + 0.45 * some(k + 80, 1.1) + 0.5 * math.exp(-h / 0.3))) for k, f in enumerate(self.fins)]
+        for f, g in zip(fins, self.fins):  # (longer, but winding along just the same)
+            f.update(A=g["A"] * f["R"] / g["R0"], w=g["w"] * f["R"] / g["R0"])
+        P, _, _, turn = brf.bole_ring(c, r, h, fins, list(np.linspace(0, 1, 15)), 9, B.get("prof", 2.0), B.get("toe", 0.0))
+        Q, turn = np.array(P)[:, [0, 2]], np.array(turn)
+        Q, turn = np.concatenate([Q, Q[:1]]), np.append(turn, 1.0)
+        a0 = self.fins[0]["az"]
+        tips = [((f["az"] - a0) / (2 * np.pi)) % 1.0 for f in self.fins] + [1.0]
+        tips[0] = 0.0
+        far = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(Q, axis=0), axis=1))])
+        # Where along the outline the tips are, and the middles of the hollows.
+        marks = []
+        per = len(Q) // len(self.fins)
+        for k, (a, b) in enumerate(zip(tips, tips[1:])):
+            i, j = k * per, (k + 1) * per
+            marks += [far[i], np.interp(0.5 * (a + b), turn[i:j + 1], far[i:j + 1])]
+        marks.append(far[-1])
+        at = np.concatenate([lo + (hi - lo) * share for lo, hi in zip(marks, marks[1:])])
+        X = np.stack([np.interp(at, far, Q[:, k]) for k in (0, 1)], -1)
+        # Round the sharp corners off (a plate's edge is as round as the plate is thick), then as far out again.
+        for _ in range(6):
+            X = 0.25 * np.roll(X, 1, 0) + 0.5 * X + 0.25 * np.roll(X, -1, 0)
+        # None of the tree's own foot shows: out to it wherever this is inside it.
+        k = min(int(np.searchsorted(self.own_at, h, "right")), len(self.own) - 1)
+        w = min(1.0, (h - self.own_at[k - 1]) / (self.own_at[k] - self.own_at[k - 1]))
+        own = self.own[k - 1] * (1 - w) + self.own[k] * w
+        E = np.roll(own, -1, 0) - own
+        D = X[:, None] - own
+        with np.errstate(divide="ignore", invalid="ignore"):
+            crossed = ((own[:, 1] > X[:, None, 1]) != (np.roll(own, -1, 0)[:, 1] > X[:, None, 1])) & (D[..., 0] < E[:, 0] * D[..., 1] / E[:, 1])
+        near = own + E * np.clip((D * E).sum(-1) / np.maximum((E * E).sum(-1), 1e-12), 0, 1)[..., None]
+        k = np.argmin(np.linalg.norm(X[:, None] - near, axis=-1), 1)
+        X = np.where((crossed.sum(1) % 2 == 1)[:, None], near[np.arange(len(X)), k], X)
+        out = np.linalg.norm(X - np.array([c[0], c[2]]), axis=1) - r
+        return X, np.interp(at, far, turn), np.maximum(out, 0), r, c
+
+    def mesh(self, heights, aspect):
+        n, cols = len(self.fins), self.cols
+        per = cols // (2 * n)
+        share = np.arange(per) / per
+        t = np.linspace(0, 1, self.UP + 1)
+        ys = -CREST + (self.top + CREST) * (0.55 * t + 0.45 * t ** 2)
+        ys[:DEEP] = np.linspace(-UNDER, ys[DEEP], DEEP + 1)[:-1]
+        rings = [self.ring(y, share) for y in ys]
+        X, turn, out, r, c = (np.array([q[k] for q in rings]) for k in range(5))
+        p = np.stack([X[..., 0], np.repeat(ys[:, None], cols, 1), X[..., 1]], -1)
+
+        def normals(p):
+            across = np.roll(p, -1, 1) - np.roll(p, 1, 1)
+            up = np.gradient(p, axis=0)
+            m = np.cross(up, across)
+            far = np.linalg.norm(m, axis=-1, keepdims=True)
+            return np.where(far > 1e-9, m / np.maximum(far, 1e-9), 0)
+        m = normals(p)
+        if (m[-1] * (p[-1] - c[-1] * [1, 0, 1] - [0, ys[-1], 0])).sum() < 0:
+            m = -m
+        flip = float((normals(p) * m).sum()) < 0
+        low = np.maximum(ys, 0)[:, None]
+        # The plates' ridges on up the trunk, and the unevenness of it all.
+        a = np.arctan2(p[..., 2] - c[:, None, 2], p[..., 0] - c[:, None, 0])
+        more = np.full(a.shape, 0.02)
+        for f in self.fins:
+            more += self.kind["ribs"] * np.exp(-(apart(a, f["az"]) / 0.24) ** 2) * np.exp(-np.maximum(low - 0.7 * f["H"], 0) / 1.6) * np.clip(1 - out / 0.4, 0, 1)
+        q = p * [1, 0.55, 1]
+        lumps = self.kind["lumps"]
+        more += lumps[0] * (rough(q * 1.9, self.seed + 1) - 0.4) + lumps[1] * (rough(q * 5.3, self.seed + 2) - 0.4)
+        more += 0.8 * lumps[0] * (rough(p * [3.6, 0.5, 3.6], self.seed + 4) - 0.4)  # (folds that run up and down)
+        thin = np.clip((self.top - 0.5 - ys) / 1.7, 0, 1)[:, None]
+        more = np.maximum(more, 0.01) * thin * thin * (3 - 2 * thin)
+        p = p + m * more[..., None]
+        m = normals(p) * (-1 if flip else 1)
+        away = np.stack([np.cos(a), 0 * a, np.sin(a)], -1)  # (where points lie together: straight out)
+        m = np.where(np.linalg.norm(m, axis=-1, keepdims=True) < 0.5, away, m)
+        # Its bark, as big on the plates as on the trunk: their sides are laid out flat, the scan there and back over them.
+        wide = 2 * math.pi * brf._along(self.pts, self.rad, self.top)[2] / self.wraps
+        u = turn * self.wraps + out / wide
+        slope = np.concatenate([[0], np.cumsum(np.hypot(np.diff(ys), np.diff(out.mean(1))))])
+        v = np.repeat(slope[:, None], cols, 1) / (wide * aspect) + 0.1
+        u = u + 0.7 * (rough(p * 0.6, self.seed + 7) - 0.5)  # (so that a plate's two sides, and the scan's two ways, don't mirror each other)
+        v = v + 0.7 * (rough(p * 0.6, self.seed + 8) - 0.5)
+        u, v, p, m = (np.concatenate([x, x[:, :1]], 1) for x in (u, v, p, m))
+        u[:, -1] += self.wraps
+        u, v = there_and_back(u), there_and_back(v)
+        y = p[..., 1]
+        wave = np.stack([np.cos(a) * 4.5, ys[:, None] * 0.8 + 0 * a, np.sin(a) * 4.5], -1)
+        dive = np.clip((ys[:, None] - (self.top - 1.5) + 0.9 * (rough(wave, self.seed + 3) - 0.5)) / 1.15, 0, 1)
+        dive[ys > self.top - 0.1] = 1
+        dive = np.concatenate([dive, dive[:, :1]], 1) * (self.kind["relief"] + 0.045)
+        p = p + m * (self.kind["relief"] * sample(heights, u, 1 - v) * np.clip((y + CREST) / 0.3, 0, 1) - dive)[..., None]
+        j, i = np.meshgrid(np.arange(cols), np.arange(self.UP))
+        q, k = (i * (cols + 1) + j).ravel(), cols + 1
+        f = np.concatenate([np.stack([q, q + k + 1, q + 1], -1), np.stack([q, q + k, q + k + 1], -1)])
+        p, m, uv = p.reshape(-1, 3), m.reshape(-1, 3), np.stack([u, 1 - v], -1).reshape(-1, 2)
+        g = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]])
+        if (g * m[f[:, 0]]).sum() < 0:
+            f = f[:, ::-1]
+        return [p.astype(np.float32), m.astype(np.float32), uv.astype(np.float32), f]
+
+
 def stems(P):
     """The tree's stems, each a tree of its own: as build_woodtrees.WoodTree.skeleton."""
     out = []
@@ -324,6 +474,8 @@ def stems(P):
 
 def build(P, kind, heights, aspect, rows=ROWS, name=None):
     """The tree's bole, its stems together: as many rows as a mesh of 65,535 vertices holds."""
+    if kind.get("of") is brf:
+        return Buttressed(P, kind, brf.tree(name).sk).mesh(heights, aspect)
     if "of" in kind:
         sk = kind["of"].tree(name).sk
         Q = [(P, sk, i) for i, b in enumerate(sk) if b["level"] == 0]

@@ -60,7 +60,8 @@ int main() {
   for (const std::string name : {"rock_0", "rock_1", "rock_2", "rock_3", "rock_4", "kopje_0", "kopje_1", "kopje_2", "mossrock_0", "mossrock_1", "mossrock_2",
                                  "fallen_0", "fallen_1", "oldstump_0", "trailroots_0", "oakbole_0", "oakbole_1", "oakbole_2", "oakaubole_0", "beechbole_0", "beechbole_1", "beechbole_2", "hornbeambole_0", "hornbeambole_1", "hornbeambole_2", "maplebole_0", "maplebole_1", "maplebole_2",
                                  "sequoiabole_0", "sequoiabole_1", "sequoiabole_2", "radiatabole_0", "radiatabole_1", "radiatabole_2", "sprucebole_0", "sprucebole_1", "sprucebole_2", "larchbole_0", "larchbole_1", "larchbole_2", "sugibole_0", "sugibole_1", "sugibole_2", "nordpinebole_0", "nordpinebole_1", "nordpinebole_2", "corsicanbole_0", "corsicanbole_1", "corsicanbole_2", "dunescotsbole_0", "dunescotsbole_1", "dunescotsbole_2",
-                                 "olivetreebole_0", "olivetreebole_1", "olivetreebole_2", "ccypressbole_0", "ccypressbole_1", "ccypressbole_2", "umbrellabole_0", "umbrellabole_1", "umbrellabole_2", "yoshinobole_0", "yoshinobole_1", "yoshinobole_2", "tortilisbole_0", "tortilisbole_1", "tortilisbole_2", "osteobole_0", "osteobole_1", "osteobole_2", "edulisbole_0", "edulisbole_1", "edulisbole_2"}) {
+                                 "olivetreebole_0", "olivetreebole_1", "olivetreebole_2", "ccypressbole_0", "ccypressbole_1", "ccypressbole_2", "umbrellabole_0", "umbrellabole_1", "umbrellabole_2", "yoshinobole_0", "yoshinobole_1", "yoshinobole_2", "tortilisbole_0", "tortilisbole_1", "tortilisbole_2", "osteobole_0", "osteobole_1", "osteobole_2", "edulisbole_0", "edulisbole_1", "edulisbole_2",
+                                 "gavilanbole_0", "gavilanbole_1", "virolabole_0", "ceibabole_0", "ceibabole_1", "almendrobole_0"}) {
     const PatchModel* m = patchModel(name);
     CHECK(m, "%s has no patches", name.c_str());
     if (!m) continue;

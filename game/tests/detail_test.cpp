@@ -317,7 +317,7 @@ void testBoles(const Stage& st, const char* where) {
 // (Scenery::treeLayer, --trees new; the Autumn woods' in October colour),
 // and none of them with --trees old.
 void testTreeLayer() {
-  for (BiomeId b : {BiomeId::Volcano, BiomeId::Alpine, BiomeId::Sakura, BiomeId::Fjord, BiomeId::Dunes, BiomeId::Tuscany, BiomeId::Provence, BiomeId::Savanna, BiomeId::Canyon}) testBoles(*stageOf(b, true), biomeKey(b));
+  for (BiomeId b : {BiomeId::Volcano, BiomeId::Alpine, BiomeId::Sakura, BiomeId::Fjord, BiomeId::Dunes, BiomeId::Tuscany, BiomeId::Provence, BiomeId::Savanna, BiomeId::Canyon, BiomeId::Rainforest}) testBoles(*stageOf(b, true), biomeKey(b));
   for (BiomeId b : {BiomeId::Spring, BiomeId::Autumn})
   for (int mtb = 0; mtb < 2; mtb++) {
     const bool au = b == BiomeId::Autumn;
