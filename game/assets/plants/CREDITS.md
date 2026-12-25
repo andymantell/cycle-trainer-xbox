@@ -672,3 +672,9 @@ Dead Tree Trunk 02 (https://polyhaven.com/a/dead_tree_trunk_02), Dead Tree Trunk
 scans, and Chinese Cedar Bark (https://polyhaven.com/a/chinese_cedar_bark) on the roots, which are modelled by the script.
 Changed here: cut into patches at every level of detail, half of the ambient occlusion laid into the colour, moss painted on the
 trunks' upper sides, and the photos of the thin trunk and the bark made lighter.
+
+## The oaks' lower trunks (tools/plants/build_boles.py)
+
+`../models/oakbole_*`: modelled by the script round the trunks of build_oak.py's trees, their furrows from the height map of
+Jolcham Oak Bark 01 (https://polyhaven.com/a/jolcham_oak_bark_01), Poly Haven, CC0 (https://polyhaven.com/license), the bark the
+oaks already wear.

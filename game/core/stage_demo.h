@@ -58,6 +58,7 @@ struct DemoOptions {
   bool trees = true;
   float detailReach = 0;
   float detailNear = 0, detailLite = 0;  // --detail-lod near,lite: where the levels change (detail.h)
+  bool boles = true;  // --boles on|off: the trees' boles of modelled bark drawn (detail.h gBoles)
   bool boulders = true;  // --boulders on|off: the instanced boulders drawn (detail.h gDetailBoulders)
   bool moss = true;      // --moss on|off: their moss, lichen and soil (detail.h gRockMoss)
   bool flowers = true;

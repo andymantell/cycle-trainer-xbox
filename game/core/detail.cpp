@@ -12,6 +12,7 @@
 bool gDetailOn = true;
 bool gTreesNew = true;
 bool gDetailBoulders = true;
+bool gBoles = true;
 bool gRockMoss = true;
 float gDetailReach = 1;
 float gDetailNear = kDetailNear, gDetailLite = kDetailLite;
@@ -186,7 +187,7 @@ void Detail::queueUpload(UploadQueue& q) {
       }
     });
     // (A job of its own: it is the biggest of them.)
-    if (standing && k.sway && !full.mat.empty() && std::any_of(full.mat.begin(), full.mat.end(), hasLeafClumps))
+    if (standing && k.sway && !k.bole && !full.mat.empty() && std::any_of(full.mat.begin(), full.mat.end(), hasLeafClumps))
       q.add(long(full.pos.size()) * 4, [&k] {
         Soup s;
         s.append(leafSprays(part(k.part)), MatrixIdentity(), 1, k.sway, k.material);
@@ -308,6 +309,7 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
       const DetailKind& k = d.kinds[size_t(r.kind)];
       if (pass == Pass::Shadow && !k.shadow) continue;
       if (!gDetailBoulders && k.levelNear > 0 && !d.standing) continue;  // (the boulders' kinds)
+      if (!gBoles && k.bole) continue;
       const float rr = std::min(r.reach * gDetailReach, maxReach);
       if (d2 > rr * rr) continue;
       const Mesh& inst = d.blocks[size_t(r.block)].mesh;
