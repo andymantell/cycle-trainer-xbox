@@ -685,6 +685,7 @@ constexpr float kSnowTreeNear = 16, kSnowTreeLite = 50;  // (a snow-loaded spruc
 // A temple's gates stand over the trail from kGateFirst short of its turning, back another kGateRun at most. Along
 // them the cherries keep their crowns (some 6 m) clear of the gates' beams.
 constexpr float kGateFirst = 34, kGateStep = 3.2f, kGateRun = 20 * kGateStep, kGateCrown = 6;
+constexpr float kGateTrunk = 4.2f;  // how near the way a cedar may stand there: past the beams' ends (3.1 m) and its own root flare
 bool underGates(const Terrain& t, const std::vector<Scenery::Shrine>& shrines, float s, float along) {
   for (const Scenery::Shrine& sh : shrines) {
     if (sh.pagoda) continue;
@@ -7449,6 +7450,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         species = "yoshino_", sakuraSc = 0.7f + 0.25f * k2;
       }
       else if (kind.rfind("cedar_", 0) == 0) {
+        // (Nor a cedar's trunk between the gates' pillars, or through the stones under them.)
+        if (c.bike == Bike::Mtb && t.roadDistAt(p.x, p.z) < kGateTrunk && underGates(t, out.shrines, t.roadSAt(p.x, p.z), 3)) return;
         species = "sugi_", sakuraSc = 0.85f + 0.2f * k2;
         sakuraVariant = k < 0.05f ? 2 : int(k2 * 1.99f);
         if (sakuraVariant == 2) sakuraSc = 0.9f + 0.12f * k2;
