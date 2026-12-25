@@ -22,7 +22,7 @@ POut main(VOut i) {
   const float br = stoneNoise(root, 1.6, 0.0) * 0.55 + nB * 0.3 + nC * 0.15;
   const float moss = stoneMoss(up.y, br, smoothstep(0.35, 0.95, i.uv.x), saturate(-i.uv.y - 1.0));
   const float clump = stoneNoise(root, 7.0, 21.0) * 0.6 + nC * 0.4;
-  const float cushion = smoothstep(0.05, 0.8, moss) * lerp(0.35, 1.0, smoothstep(0.2, 0.75, clump));
+  const float cushion = smoothstep(0.05, 0.8, moss) * lerp(0.2, 1.0, smoothstep(0.25, 0.7, clump));
   // The strands: one to a cell, each its own height, tapering. Further off
   // the cells double, so that one is never much under a pixel (two sizes
   // mixed by a dither, so there is no line where they change).
@@ -41,16 +41,20 @@ POut main(VOut i) {
 
   const float deep = saturate(t / max(cushion, 0.05));  // 0 among their feet, 1 at their tips
   Surface surf;
-  float3 mean, meanSf;
-  layerMean(uint(rocks.z), mean, meanSf);
-  float3 a = lerp(mean, toLinear(mossCol.rgb), mossCol.w);
+  // (The stone's own photo of moss at its root: its yellows and browns.
+  // All one green, the moss read as a carpet, CI 360c106a.)
+  const uint layer = uint(rocks.z);
+  float3 a, sf, nw, mean, meanSf;
+  layerMean(layer, mean, meanSf);
+  photo(layer, root, g, up, 0.45, dist, a, sf, nw);
+  a *= lerp(1.0, clamp(toLinear(mossCol.rgb) / max(mean, 0.01), 0.0, 4.0), mossCol.w);
   a *= lerp(float3(0.62, 0.6, 0.5), float3(1.0, 1.0, 0.95), smoothstep(0.25, 0.75, clump));
   a *= lerp(float3(0.85, 0.8, 0.72), float3(1.0, 1.0, 1.0), smoothstep(0.2, 0.9, moss * (0.6 + 0.6 * nB)));
-  a *= lerp(0.55, 1.3, deep) * lerp(0.8, 1.2, own);
+  a *= lerp(0.75, 1.6, deep) * lerp(0.8, 1.25, own);  // (over 1: what the shade among them takes)
   surf.albedo = a * (1.0 - 0.15 * weather.y);
-  surf.n = normalize(up + (float3(own, lean, turn) - 0.5) * 0.9);
+  surf.n = normalize(up + (float3(own, lean, turn) - 0.5) * 0.7);
   surf.rough = 0.92 * (1.0 - 0.35 * weather.y);
-  surf.ao = lerp(0.4, 1.0, deep);
+  surf.ao = lerp(0.6, 1.0, deep);
   mossNap = moss;
   o.aux = float4(0, 0, 0, dist);
   o.vel = (i.pos.xy * invRes - jitter * float2(0.5, -0.5)) - screenUv(i.prevClip);

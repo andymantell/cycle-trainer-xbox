@@ -2937,7 +2937,7 @@ constexpr UINT kSlice = 64;  // (cull_instances_cs: a group's instances)
 // The moss's shells (moss_vs): how many, how tall the tallest cushion (metres), how far off it still stands
 // (moss_vs kMossTo), the smallest stone with any (its reach, metres), and on how many stones, the nearest first.
 constexpr int kMossShells = 10;
-constexpr float kMossTall = 0.022f, kMossReach = 10, kMossLeast = 0.15f;
+constexpr float kMossTall = 0.03f, kMossReach = 10, kMossLeast = 0.15f;
 constexpr size_t kMossStones = 16;
 }  // namespace
 
