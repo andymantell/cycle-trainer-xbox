@@ -82,9 +82,8 @@ extern bool gBoles;
 enum ShortShaders {
   kShortPlants = 1,  // the instanced plants (trees, the woods' floor, houses near by)
   kShortThings = 2,  // the instanced models with no plant's texture: boulders, walls, far houses
-  kShortFar = 4,     // the far trees' impostors
-  kShortLand = 8,    // the land and all in the scenery's tiles without plants, where there is a woodland floor
-  kShortAll = 15,
+  kShortLand = 4,    // the land and all in the scenery's tiles without plants, where there is a woodland floor
+  kShortAll = 7,
 };
 extern int gShortShaders;
 // The boulders' moss, lichen and soil in world_ps (--moss on|off; the probe's

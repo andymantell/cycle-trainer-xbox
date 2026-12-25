@@ -809,7 +809,6 @@ class Renderer {
   // animals too: plant_ps gained nothing there on the Xbox.)
   std::map<int, Com<ID3D12PipelineState>> detailShort_[kLooks], detailEqShort_[kLooks];
   std::map<int, Com<ID3D12PipelineState>> landEqPso_;
-  std::map<int, Com<ID3D12PipelineState>> impostorLongPso_;  // (for timing: the impostors' as it was)
   Com<ID3D12PipelineState> detailDepthPso_;  // the shadow maps' (drawn as they come)
   Com<ID3D12PipelineState> canopyDetailPso_;  // the canopy map's, for the instanced trees
   // Temporal antialiasing: the world's motion target, the two histories

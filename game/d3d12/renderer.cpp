@@ -88,7 +88,6 @@
 #include "plant_ps.h"
 #include "thing_ps.h"
 #include "land_ps.h"
-#include "world_imp_long_ps.h"
 #include "detail_depth_vs.h"
 #include "particle_ps.h"
 #include "particle_vs.h"
@@ -1501,7 +1500,7 @@ void Renderer::tidyWorldPipelines() {
     for (auto it = b.begin(); it != b.end();) it = a.count(it->first) ? std::next(it) : b.erase(it);
   };
   for (auto* m : {&worldPso_, &worldOpaquePso_, &prepassPso_, &worldEqPso_, &impostorPso_, &grassPso_, &swardPso_, &detailPso_,
-                  &detailPrepassPso_, &detailEqPso_, &morphPso_, &morphPrepassPso_, &morphEqPso_, &impostorLongPso_})
+                  &detailPrepassPso_, &detailEqPso_, &morphPso_, &morphPrepassPso_, &morphEqPso_})
     drop(*m);
   pair(prepassPso_, worldEqPso_);
   pair(detailPrepassPso_, detailEqPso_);
@@ -1605,11 +1604,6 @@ void Renderer::addWorldPipelines(int samples) {
   d.VS = code(g_world_imp_vs, sizeof g_world_imp_vs);
   d.PS = code(g_world_imp_ps, sizeof g_world_imp_ps);
   pipes_.add(d, &impostorPso_[samples], "impostors pipeline", false);
-  {
-    D3D12_GRAPHICS_PIPELINE_STATE_DESC l = d;
-    l.PS = code(g_world_imp_long_ps, sizeof g_world_imp_long_ps);
-    pipes_.add(l, &impostorLongPso_[samples], "impostors pipeline (as it was)", false);
-  }
   // The grass: the world's pixel shader, its own vertex shader and two streams.
   {
     D3D12_GRAPHICS_PIPELINE_STATE_DESC gd = d;
@@ -5730,20 +5724,6 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         }
       }
       putMorphs(morphEqPso_);
-      // (For timing: what each shader really drew, in the log when the switch changes.)
-      static int said = -1;
-      if (said != gShortShaders) {
-        said = gShortShaders;
-        int land = 0, things = 0, plants = 0;
-        for (const SceneDraw& sd : sceneDraws_) land += !sd.ghost && !sd.morph && byLand(sd);
-        for (const DetailDraw& g : detailDraws_) {
-          const int k = shortBy(g.pre && detailPre ? detailEqShort_ : detailShort_, g.look);
-          things += k == int(MeshLook::Things), plants += k == int(MeshLook::Plants);
-        }
-        loadMark("short shaders " + std::to_string(gShortShaders) + ": " + std::to_string(land) + " of " + std::to_string(sceneDraws_.size()) +
-                 " draws by the land's, " + std::to_string(plants) + " + " + std::to_string(things) + " of " + std::to_string(detailDraws_.size()) +
-                 " instanced by the plants' + things'; far trees by the " + (gShortShaders & kShortFar ? "short" : "long") + " one, " + std::to_string(impostorDraws_.size()) + " draws");
-      }
       list_->SetPipelineState(worldPso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
         if (sd.ghost) put(sd);
@@ -5791,7 +5771,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     mark(list_.Get(), "detail");
     // The far trees' impostors, after the rest of the world.
     if (!impostorDraws_.empty() && impostorPso_.count(s)) {
-      list_->SetPipelineState((!(gShortShaders & kShortFar) && impostorLongPso_[s] ? impostorLongPso_ : impostorPso_)[s].Get());
+      list_->SetPipelineState(impostorPso_[s].Get());
       float ik[kDrawConstants] = {};
       const Matrix id = MatrixIdentity();
       std::memcpy(ik, &id, sizeof(Matrix));

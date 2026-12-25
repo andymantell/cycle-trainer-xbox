@@ -1076,7 +1076,7 @@ POut main(VOut i) {
   // (The shorter ones, for meshes that are all of a kind (renderer.cpp
   // MeshLook), leave out what theirs never has: thing_ps the plants and all
   // that lies on the land, land_ps the plants, world_imp_ps all of it.)
-#if defined(THING_PASS) || (defined(IMPOSTOR_PASS) && !defined(IMPOSTOR_LONG))
+#if defined(THING_PASS) || defined(IMPOSTOR_PASS)
   const bool ground = false;
 #else
   const bool ground = true;
@@ -1128,7 +1128,7 @@ POut main(VOut i) {
 
   float3 albedo = toLinear(i.col.rgb);
   float3 geomN = n;
-  bool photo = (ground || !impostor) && materials > 0.5 && i.mat > 0 && i.mat < kPlantMaterial && water < 0.5 && ghost <= 0.0;
+  bool photo = !impostor && materials > 0.5 && i.mat > 0 && i.mat < kPlantMaterial && water < 0.5 && ghost <= 0.0;
   Surface surf;
   surf.albedo = albedo, surf.n = n, surf.rough = 0.9, surf.ao = 1.0;
   float trans = 0.0;
