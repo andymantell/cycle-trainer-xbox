@@ -1114,9 +1114,14 @@ void trailSkin(inout VOut i, float dist, inout float3 albedo, inout float3 n, ou
   }
 }
 
-// The land's photos, with the woodland floor over them. turn: the floor's
-// dither, this frame's (0: always the same); floorK: how much floor.
-Surface landSkin(VOut i, Grads g, float3 n, float3 geomN, float3 albedo, float dist, float bare, float turn, out float floorK) {
+// The land's photos, with the woodland floor over them; floorK: how much
+// floor. The land's own, and the floor's two layers, are mixed by showing
+// one of them at each pixel: part -1, by a dither moved on by turn each
+// frame. Or part 0, 1 (the floor's layers) or 2 (the land) alone, with its
+// share here (0: not worked out), for ground_ps, which adds them up: a
+// dither drawn once and for good showed as a weave.
+Surface landSkin(VOut i, Grads g, float3 n, float3 geomN, float3 albedo, float dist, float bare, float turn, int part, out float floorK, out float share) {
+  share = part == 2 ? 1.0 : 0.0;
   floorK = 0.0;
   // The woodland floor under the trees (floorCover): litter over the
   // land, as material()'s patches, the trail's bare earth left clear.
@@ -1134,17 +1139,28 @@ Surface landSkin(VOut i, Grads g, float3 n, float3 geomN, float3 albedo, float d
                 (1.0 - smoothstep(0.02, 0.3, bare));
     // Which of its two layers this pixel shows: in drifts, mixed by a
     // dither each frame (the antialiasing blends it) so no line shows.
-    // (In the kept ground it is the same dither for good, texel by texel.)
     const float second = smoothstep(0.3, 0.7, noise2(i.world.xz * floorTile.w + 17.0) * 0.7 + noise2(i.world.xz * floorTile.w * 3.1 + 4.0) * 0.3);
     const float2 px = i.pos.xy + 5.588238 * turn;
     const float d = frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715))));
     floorIn.y = frac(d * 7.13 + 0.37) < second ? 1.0 : 0.0;
-    floorIn.w = d < smoothstep(0.02, 0.5, floorIn.x) ? 1.0 : 0.0;
+    const float shown = smoothstep(0.02, 0.5, floorIn.x);
+    floorIn.w = d < shown ? 1.0 : 0.0;
+#ifdef GROUND_PASS
+    floorIn.y = part == 1 ? 1.0 : 0.0, floorIn.w = part < 2 ? 1.0 : 0.0;
+    share = part == 2 ? 1.0 - shown : shown * (part == 1 ? second : 1.0 - second);
+#endif
     floorIn.z = saturate(noise2(i.world.xz * 0.19 + 13.0) * 0.7 + noise2(i.world.xz * 0.8 + 2.0) * 0.3);
     floorIn.z = smoothstep(0.2, 0.8, floorIn.z);
     floorK = saturate(floorIn.x);
   }
+#ifdef GROUND_PASS
+  Surface s;
+  s.albedo = 0.0, s.n = n, s.rough = 0.0, s.ao = 0.0, s.height = 0.0;
+  [branch] if (share > 0.01) s = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist, floorIn);
+  return s;
+#else
   return blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist, floorIn);
+#endif
 }
 
 // What marks it: the tyres' grooves, a cliff's strata and its varnish.
@@ -1271,7 +1287,8 @@ POut main(VOut i) {
     }
   }
   if (photo) {
-    [branch] if (!kept) surf = landSkin(i, g, n, geomN, albedo, dist, trailBareHere, lightLook.w, floorK);
+    float share;
+    [branch] if (!kept) surf = landSkin(i, g, n, geomN, albedo, dist, trailBareHere, lightLook.w, -1, floorK, share);
     // The far land's cover (farcover.hlsli): its woods' crowns, fields and
     // patches. Land only (2 + metres above the water in u; not the
     // trail's ribbon); fields and lone trees only out in the skirt (v 0.05

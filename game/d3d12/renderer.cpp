@@ -239,8 +239,8 @@ constexpr UINT kCbSlot = 6912;     // per pass, 256-byte aligned (the frame cons
 constexpr int kPassSlots = kCascades + 3 + kGroundRings;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map, the kept ground's
 constexpr int kCanopySlot = kCascades + 2, kGroundSlot = kCascades + 3;
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
-// The kept ground's three (ground_cache.hlsli): 9 bytes a texel.
-constexpr DXGI_FORMAT kGroundFormat[3] = {DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8_UNORM};
+// The kept ground's three (ground_cache.hlsli): 10 bytes a texel.
+constexpr DXGI_FORMAT kGroundFormat[3] = {DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8_UNORM};
 constexpr DXGI_FORMAT kHdr = DXGI_FORMAT_R16G16B16A16_FLOAT;   // the 3D, linear light
 constexpr int kSkyLutW = 192, kSkyLutH = 108;  // the sky-view table (atmosphere.hlsli)
 // The bloom's levels: 16-bit, since a compute pass writes them (typed
@@ -6666,7 +6666,7 @@ void Renderer::planGround(const FrameView& v, void* frame, bool newCanopy) {
       return;
     }
     loadMark("kept ground: " + std::to_string(kGroundRings) + " maps of " + std::to_string(kGroundTexels) + " x " + std::to_string(kGroundTexels) + ", " +
-             std::to_string((long(kGroundTexels) * kGroundTexels * (9 * kGroundRings + 4)) >> 20) + " MB");
+             std::to_string((long(kGroundTexels) * kGroundTexels * (10 * kGroundRings + 4)) >> 20) + " MB");
   }
   std::vector<float> key(cb.tiles, cb.tiles + 8);
   const auto add = [&key](const float* f, size_t n) { key.insert(key.end(), f, f + n); };
@@ -6689,7 +6689,8 @@ void Renderer::planGround(const FrameView& v, void* frame, bool newCanopy) {
     const float by = gGroundRide / 30;  // (a frame of a ride at 30 a second)
     groundPlan_.wear(by * 0.8f, by * 0.6f);
   }
-  groundPieces_ = groundPlan_.plan(at.x, at.z, cb.floorLook[3] > 0.5f, gGroundWhole ? 1L << 30 : kGroundShare);
+  const Vector3 look = Vector3Normalize(Vector3Subtract(v.cam.target, at));
+  groundPieces_ = groundPlan_.plan(at.x, at.z, look.x, look.z, cb.floorLook[3] > 0.5f, gGroundWhole ? 1L << 30 : kGroundShare);
   cb.groundAt[0] = kGroundFinest, cb.groundAt[3] = 1;
   for (int k = 0; k < kGroundRings; k++) {
     const GroundPlan::Rect& r = groundPlan_.held(k);
