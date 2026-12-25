@@ -1,4 +1,5 @@
 // The streams worked out (core/stream_sim.h), on the game's own land.
+#include <map>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -191,6 +192,52 @@ void testRiver() {
   CHECK(seen > looks / 2, "seen from the trail: %d of %d", seen, looks);
 }
 
+void testCalm() {
+  // Ridden beside, a river's window moves on, and what comes into it finds
+  // its level by sending waves all down the river: drawn, they are smoothed
+  // away, and what the stones hold up is not.
+  std::unique_ptr<Stage> st;
+  for (unsigned seed = 1; seed < 12 && (!st || st->terrain->form.rivers.empty()); seed++) st = stageIn(BiomeId::Moor, seed);
+  const Terrain& t = *st->terrain;
+  if (t.form.rivers.empty()) return;
+  const Terrain::Channel* ch = nullptr;
+  for (const Terrain::Channel& c : t.channels())
+    if (c.river && (!ch || c.pts.size() > ch->pts.size())) ch = &c;
+  StreamSim sim(true);
+  StreamSurface now, was;
+  // How fast the water rises and falls (m/s), a mean over the corners drawn both times, beside that of the water worked out.
+  double drawn = 0, worked = 0, stands = 0, up = 0;
+  int n = 0;
+  std::map<std::pair<int, int>, std::pair<float, float>> last;
+  constexpr float kFrame = 0.0336f;
+  const size_t from = ch->pts.size() / 3;
+  for (int f = 0; f < 180; f++) {
+    const Vector3 at = ch->pts[std::min(from + size_t(float(f) * kFrame * 7), ch->pts.size() - 1)];  // (a point a metre)
+    if (!sim.follow(*st, at)) break;
+    if (f == 0) sim.run(20), sim.drawAsIs();
+    sim.run(kFrame);
+    if (f % 6) continue;
+    sim.surface(now, at.x, at.z, sim.reach());
+    std::map<std::pair<int, int>, std::pair<float, float>> here;
+    for (const StreamVertex& v : now.verts) {
+      StreamSim::At a;
+      if (!sim.at(v.pos[0], v.pos[2], &a) || a.depth < 0.1f) continue;
+      const std::pair<int, int> key{int(std::lround(v.pos[0] * 8)), int(std::lround(v.pos[2] * 8))};
+      here[key] = {v.pos[1], a.level};
+      const auto it = last.find(key);
+      if (it == last.end()) continue;
+      drawn += std::fabs(v.pos[1] - it->second.first), worked += std::fabs(a.level - it->second.second), n++;
+      stands += std::fabs(a.level - a.design), up += std::fabs(v.pos[1] - a.design);
+    }
+    last.swap(here);
+  }
+  const double per = std::max(n, 1) * 6 * kFrame;
+  std::printf("ridden beside: the river's water rises and falls %.1f mm/s, drawn %.1f; it stands %.1f cm off its level, drawn %.1f\n", 1e3 * worked / per, 1e3 * drawn / per,
+              100 * stands / std::max(n, 1), 100 * up / std::max(n, 1));
+  CHECK(n > 1000 && drawn < 0.5 * worked, "the window's waves aren't drawn: %.1f of %.1f mm/s", 1e3 * drawn / per, 1e3 * worked / per);
+  CHECK(up > 0.6 * stands, "the water the stones hold up is: %.1f of %.1f cm", 100 * up / std::max(n, 1), 100 * stands / std::max(n, 1));
+}
+
 void testWheel() {
   // Through a ford: a wheel shoves the water about it, and it settles again;
   // one up on a bridge doesn't touch it.
@@ -254,6 +301,7 @@ int main() {
   preloadParts();
   testRuns();
   testRiver();
+  testCalm();
   testWheel();
   testThread();
   if (failures) std::printf("%d failure(s)\n", failures);

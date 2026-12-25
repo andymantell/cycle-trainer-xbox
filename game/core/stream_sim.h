@@ -40,6 +40,7 @@ class Terrain;
 // Streams worked out, and the stones for them to break on; false: painted
 // ripples on the channels' own level, as before (--streams old).
 extern bool gStreams;
+extern bool gRiverCalm;  // FILM ONLY, to go before merging: --rivers waves, without kCalm
 
 // One corner of the water's surface, laid out as the renderer's own
 // vertices are (renderer.cpp kWorldLayout, 36 bytes).
@@ -79,6 +80,12 @@ class StreamSim {
   static constexpr float kStep = 0.0112f;    // seconds a step: three to a frame at 30 fps (the stability limit, with room, is about 0.018)
   static constexpr float kRiverDx = 0.25f;   // a river's squares; two steps to a frame
   static constexpr float kDry = 0.004f;      // less water than this is none
+  // How long a river's drawn level takes to follow the one worked out, seconds.
+  // New water starts at the channel's level and finds its own, some
+  // centimetres off, by sending waves up and down the whole river: at the
+  // start, and each time the window moves on. (Andy, 2026-12-25: "weird
+  // ripples".) What the stones hold up stands still, and still shows.
+  static constexpr float kCalm = 2.5f;
 
   // rivers: the rivers' channels, on their own squares; else all the others.
   explicit StreamSim(bool rivers = false) : rivers_(rivers), dx_(rivers ? kRiverDx : kDx), step_(rivers ? 0.0168f : kStep) {}
@@ -90,6 +97,7 @@ class StreamSim {
   // from its middle: what it still covers is kept, the rest starts at the
   // channel's own level and flow. True if there's any stream in it.
   bool follow(const Stage& st, Vector3 focus);
+  void drawAsIs() { s_ = e_; }  // (it has had its time: settled)
   void clear() { stage_ = nullptr, wet_ = 0; }
   // On by dt seconds, in equal steps of kStep or a little under.
   void run(float dt, const StreamPush* push = nullptr, int pushes = 0);
@@ -137,6 +145,7 @@ class StreamSim {
   // strongly it's eased to them.
   std::vector<uint8_t> in_;
   std::vector<float> b_, e_, h_, f_, de_, du_, dw_, cd_, ez_;
+  std::vector<float> s_;  // the level drawn, a river's (kCalm)
   std::vector<Color> tint_;
   // By face (the -x and -z sides of the cell): the speed through it, and the flow.
   std::vector<float> u_, w_, qu_, qw_, u2_, w2_, f2_;
