@@ -110,6 +110,7 @@ struct ProbeSwitches {
   bool roughLight = true;  // rough surfaces lit as rough, moss with a nap (lighting.h gRoughLight)
   bool bedLight = true;  // the sun drawn into moving lines on beds under water (lighting.h gBedLight)
   bool snowSparkle = true;  // (lighting.h gSnowSparkle)
+  bool mossShells = true;  // moss standing off the stones close by (lighting.h gMossShells)
   bool shadowFade = true;  // shadows further and fading (lighting.h gShadowFade)
   bool skyLight = true;   // the shade lit by the drawn sky (lighting.h gSkyLight)
   bool wetMirrors = true;  // wet ground mirrors what is round it (lighting.h gWetMirrors)

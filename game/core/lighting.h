@@ -65,6 +65,10 @@ extern float gBedLight;
 // a few at a time, changing as the eye moves. Its strength, 1 as made; 0
 // (--snow-sparkle off): none, as before.
 extern float gSnowSparkle;
+// Moss that stands up off the stones near the camera (moss_vs, moss_ps):
+// drawn in shells, so its strands and cushions show at a stone's edge. How
+// tall, 1 as made; 0 (--moss-shells off): flat on the stone, as before.
+extern float gMossShells;
 // The woodland floor (world_ps floorCover; GroundLook floorA): leaf litter
 // and needles laid over the land under the canopy. On by default; --floor
 // off: as before.
