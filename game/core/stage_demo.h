@@ -97,10 +97,6 @@ struct DemoOptions {
   bool shadowSteady = true;  // shadows that hold still (lighting.h gShadowSteady): --shadow-steady off
   float softShadows = 1;  // shadows that soften with distance, the sun's size (lighting.h gSoftShadows): --soft-shadows off|N
   float cloudBeams = 1;  // sunbeams through gaps in the clouds, and their strength (lighting.h gCloudBeams): --cloud-beams off|N
-  float roughLight = 1;  // rough surfaces lit as rough, moss with a nap (lighting.h gRoughLight): --rough-light off|N
-  float bedLight = 1;  // moving light on beds under water (lighting.h gBedLight): --bed-light off|N
-  float snowSparkle = 1;  // (lighting.h gSnowSparkle): --snow-sparkle off|N
-  float mossShells = 1;  // moss standing off the stones close by, how tall (lighting.h gMossShells): --moss-shells off|N
   bool shadowFade = true;  // shadows further, fading out at their edge (lighting.h gShadowFade): --shadow-fade off
   bool skyLight = true;   // the shade lit by the drawn sky (lighting.h gSkyLight): --sky-light off, as before
   bool wetMirrors = true;  // wet ground mirrors what is round it (lighting.h gWetMirrors): --wet-mirror off, as before
@@ -219,9 +215,6 @@ struct LaunchArgs {
   std::vector<std::string> unknown;  // flags it didn't know, for the log
 };
 // --res's value: "70" (per cent) as 0.7, kept to 25..100; 0 for none.
-// (Over 100: more than the screen shows, gathered down into it by the temporal
-// upscaling, whose shader reads no more than this: upscale_cs UPTILE.)
-constexpr float kMostRes = 1.3f;
 float resArg(const std::string& percent);
 LaunchArgs parseLaunchArgs(const std::string& text);
 

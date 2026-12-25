@@ -1,5 +1,0 @@
-# The 3D picture at 100% and 125% of 1080p (PR 356). Delete before merging.
-hr-canyon-100 --bike mtb --mode rolling --view chase --biome canyon --seed 3 --s 900 --no-hud --res 100
-hr-canyon-125 --bike mtb --mode rolling --view chase --biome canyon --seed 3 --s 900 --no-hud --res 125
-hr-moor-100 --bike mtb --mode rolling --view chase --biome moor --seed 4 --s 428 --no-hud --res 100
-hr-moor-125 --bike mtb --mode rolling --view chase --biome moor --seed 4 --s 428 --no-hud --res 125

@@ -1,7 +1,0 @@
-# Moss standing off the stones (PR 356), on and off. Delete before merging.
-ms-spring-0-off --bike mtb --mode rolling --view chase --biome spring --seed 6 --look boulder:0 --no-hud --moss-shells off
-ms-spring-0-on --bike mtb --mode rolling --view chase --biome spring --seed 6 --look boulder:0 --no-hud --moss-shells on
-ms-autumn-0-off --bike mtb --mode rolling --view chase --biome autumn --seed 6 --look boulder:0 --no-hud --moss-shells off
-ms-autumn-0-on --bike mtb --mode rolling --view chase --biome autumn --seed 6 --look boulder:0 --no-hud --moss-shells on
-ms-rainforest-0-off --bike mtb --mode rolling --view chase --biome rainforest --seed 6 --look boulder:0 --no-hud --moss-shells off
-ms-rainforest-0-on --bike mtb --mode rolling --view chase --biome rainforest --seed 6 --look boulder:0 --no-hud --moss-shells on

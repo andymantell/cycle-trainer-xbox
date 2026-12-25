@@ -52,23 +52,6 @@ extern float gSoftShadows;
 // where it doesn't. Their strength, 1 as made; 0 (--cloud-beams off): that air
 // evenly lit, as before.
 extern float gCloudBeams;
-// Rough surfaces lit as rough (world_ps roughLay): earth, rock and moss
-// throw light back the way it came, so they are flatter with the sun behind
-// the rider and darker against it; and moss's fibres catch light at its
-// edges. How rough, 1 as made; 0 (--rough-light off): all evenly matt, as before.
-extern float gRoughLight;
-// The sun through ripples (water_ps bedLight): drawn together into a net of
-// bright lines that slides over the bed of shallow water. Its strength, 1
-// as made; 0 (--bed-light off): the bed evenly lit, as before.
-extern float gBedLight;
-// Snow's sparkle (world_ps snowGlints): single crystals that catch the sun,
-// a few at a time, changing as the eye moves. Its strength, 1 as made; 0
-// (--snow-sparkle off): none, as before.
-extern float gSnowSparkle;
-// Moss that stands up off the stones near the camera (moss_vs, moss_ps):
-// drawn in shells, so its strands and cushions show at a stone's edge. How
-// tall, 1 as made; 0 (--moss-shells off): flat on the stone, as before.
-extern float gMossShells;
 // The woodland floor (world_ps floorCover; GroundLook floorA): leaf litter
 // and needles laid over the land under the canopy. On by default; --floor
 // off: as before.
