@@ -36,6 +36,13 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no detail on the ground", "detail", [](ProbeSwitches& s) { s.detail = false; });
     add("no instanced trees", "trees", [](ProbeSwitches& s) { s.trees = false; });
     add("trunks as before (no boles of modelled bark)", "trees trunks", [](ProbeSwitches& s) { s.boles = false; });
+    add("plants lit as they are drawn (as before)", "plantlight trees", [](ProbeSwitches& s) { s.plantLight = kPlantsEach; });
+    add("plants lit as they are drawn, by a shader of their own", "plantlight", [](ProbeSwitches& s) { s.plantLight = kPlantsOwn; });
+    add("plants written down but not lit (timing only)", "plantlight", [](ProbeSwitches& s) { s.plantLight = kPlantsThin; });
+    add("plants with no light or textures (timing only)", "plantlight", [](ProbeSwitches& s) { s.plantLight = kPlantsFlat; });
+    add("plants lit once a pixel, as it is", "plantlight", [](ProbeSwitches& s) { s.plantLight = kPlantsOnce; });
+    add("plants lit as they are drawn, 100% resolution", "plantlight", [](ProbeSwitches& s) { s.plantLight = kPlantsEach, s.scale = 1.0f; });
+    add("plants lit once a pixel, 100% resolution", "plantlight", [](ProbeSwitches& s) { s.plantLight = kPlantsOnce, s.scale = 1.0f; });
     add("trees' shadows at full detail (as before)", "trees shadows", [](ProbeSwitches& s) { s.treeShadowLevels = 1; });
     add("trees' shadows lighter still (levels at 1/4)", "trees shadows", [](ProbeSwitches& s) { s.treeShadowLevels = 0.25f; });
     add("no boulders (the instanced rocks)", "detail rocks", [](ProbeSwitches& s) { s.boulders = false; });

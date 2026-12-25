@@ -82,6 +82,10 @@
 #include "grass2_vs.h"
 #include "grass_ps.h"
 #include "detail_vs.h"
+#include "plant_ps.h"
+#include "plant_own_ps.h"
+#include "plant_flat_ps.h"
+#include "plant_light_ps.h"
 #include "detail_depth_vs.h"
 #include "particle_ps.h"
 #include "particle_vs.h"
@@ -105,7 +109,8 @@ enum Rtv {
   kRtvShafts,            // the light shafts (half size)
   kRtvFroxel,            // the volumetric fog's cells (froxel_ps)
   kRtvCanopy,            // the canopy map's colour
-  kRtvOverlay,           // the 2D's, one per frame slot
+  kRtvPlant,             // what the plants are, pixel by pixel (plant_ps): the water's copies, as whole numbers
+  kRtvOverlay = kRtvPlant + 2,  // the 2D's, one per frame slot
   kRtvCount = kRtvOverlay + Renderer::kFrames
 };
 // The shadow texture's slices: the cascades, then the rider's own map.
@@ -132,7 +137,9 @@ enum Srv {
   kSrvCloudMap = kSrvCanopy + 2,
   // The contact shadows (t15: in the world's first table), at the 3D picture's size.
   kSrvContact = kSrvCloudMap + 1,
-  kSrvPyramid = kSrvContact + 1,  // the depth pyramid (cull_*_cs, a table of its own)
+  // What the plants are and the depth (t20..t22: in the world's first table), for plant_light_ps.
+  kSrvPlantNote = kSrvContact + 1,
+  kSrvPyramid = kSrvPlantNote + 3,  // the depth pyramid (cull_*_cs, a table of its own)
   kSrvCount = kSrvPyramid + 1
 };
 
@@ -665,6 +672,7 @@ class Renderer::Sink : public SceneSink {
       if (a == r_.meshes_.end() || b == r_.meshes_.end()) return;
       dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index,
             {lod_[0], lod_[1], lod_[2], lod_[3]}, detailPre_, a->second.ball};
+      dd.plants = a->second.plants;
     }
     if (motion_) {
       if (!r_.detailPso_.empty()) r_.detailDraws_.push_back(dd);
@@ -684,7 +692,7 @@ class Renderer::Sink : public SceneSink {
       if (a == r_.meshes_.end() || b == r_.meshes_.end() || !a->second.patches) return;
       dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index,
             {lod_[0], lod_[1], lod_[2], lod_[3]}, detailPre_, a->second.ball};
-      dd.patches = a->second.patches, dd.patchesAt = a->second.patchesAt, dd.at = at;
+      dd.patches = a->second.patches, dd.patchesAt = a->second.patchesAt, dd.at = at, dd.plants = a->second.plants;
     }
     if (!motion_) instanced_.push_back(dd);
     else if (!r_.detailPso_.empty()) r_.detailDraws_.push_back(dd);
@@ -1017,10 +1025,12 @@ bool Renderer::makePipelines(std::string* err) {
     // (And the canopy map, t12 t13, and the clouds' weather map, t14,
     // further along the heap.)
     // (And the contact shadows, t15.)
-    D3D12_DESCRIPTOR_RANGE range[4] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0},
+    // (And what the plants wrote down, with the depth, t20..t22.)
+    D3D12_DESCRIPTOR_RANGE range[5] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0},
                                        {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 12, 0, UINT(kSrvCanopy - kSrvShadow)},
                                        {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 14, 0, UINT(kSrvCloudMap - kSrvShadow)},
-                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 15, 0, UINT(kSrvContact - kSrvShadow)}};
+                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 15, 0, UINT(kSrvContact - kSrvShadow)},
+                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 3, 20, 0, UINT(kSrvPlantNote - kSrvShadow)}};
     // The plants' arrays on their own (t5..t7), for the shadow maps too.
     // And the far trees' impostors (t10, t11) next to them in the heap.
     D3D12_DESCRIPTOR_RANGE plantRange[2] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT(kPlantTextures), 5, 0, 0},
@@ -1036,7 +1046,7 @@ bool Renderer::makePipelines(std::string* err) {
     p[1].Constants.Num32BitValues = kDrawConstants;
     p[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     p[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    p[2].DescriptorTable.NumDescriptorRanges = 4;
+    p[2].DescriptorTable.NumDescriptorRanges = 5;
     p[2].DescriptorTable.pDescriptorRanges = range;
     p[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     p[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
@@ -1574,6 +1584,33 @@ void Renderer::addWorldPipelines(int samples) {
     de.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_EQUAL;
     pipes_.add(dp, &detailPrepassPso_[samples], "incidental detail's pre-pass pipeline", false);
     pipes_.add(de, &detailEqPso_[samples], "incidental detail pipeline (after the pre-pass)", false);
+    // The plants among it (plant.hlsli): written down, for plant_light_ps.
+    if (samples == 1) {
+      const D3D12_GRAPHICS_PIPELINE_STATE_DESC* const over[2] = {&gd, &de};
+      for (int pre = 0; pre < 2; pre++) {
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC p = *over[pre];
+        p.PS = code(g_plant_own_ps, sizeof g_plant_own_ps);
+        pipes_.add(p, &plantOwnPso_[pre], "plants' pipeline (own shader)", false);
+        p.PS = code(g_plant_flat_ps, sizeof g_plant_flat_ps);
+        pipes_.add(p, &plantFlatPso_[pre], "plants' pipeline (flat)", false);
+        p.PS = code(g_plant_ps, sizeof g_plant_ps);
+        p.RTVFormats[0] = p.RTVFormats[1] = DXGI_FORMAT_R16G16B16A16_UINT;
+        pipes_.add(p, &plantPso_[pre], "plants' pipeline (written down)", false);
+      }
+      D3D12_GRAPHICS_PIPELINE_STATE_DESC p{};
+      p.pRootSignature = worldSig_.Get();
+      p.VS = code(g_post_vs, sizeof g_post_vs);
+      p.PS = code(g_plant_light_ps, sizeof g_plant_light_ps);
+      p.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+      p.SampleMask = 0xFFFFFFFF;
+      p.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+      p.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+      p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+      p.NumRenderTargets = 2;
+      p.RTVFormats[0] = p.RTVFormats[1] = kHdr;
+      p.SampleDesc.Count = 1;
+      pipes_.add(p, &plantLightPso_, "plants' light pipeline", false);
+    }
   }
 
   // The sky, into the same target after the world, only where the world
@@ -3198,8 +3235,9 @@ bool Renderer::makeTargets(std::string* err) {
     if (!(vel_ = texture(w_, h_, kVel, rt, kRest, 1, nullptr, err, "motion target"))) return false;
     const int aoW = std::max(1, w_ / 2), aoH = std::max(1, h_ / 2);
     if (!(aux_ = texture(w_, h_, kHdr, rt, kRest, 1, nullptr, err, "aux target"))) return false;
-    if (!(sceneBelow_ = texture(w_, h_, kHdr, D3D12_RESOURCE_FLAG_NONE, psr, 1, nullptr, err, "water's copy"))) return false;
-    if (!(auxBelow_ = texture(w_, h_, kHdr, D3D12_RESOURCE_FLAG_NONE, psr, 1, nullptr, err, "water's copy"))) return false;
+    // (Typeless, and to be drawn to: the plants write down in them first what they are, plant_ps.)
+    if (!(sceneBelow_ = texture(w_, h_, DXGI_FORMAT_R16G16B16A16_TYPELESS, rt, psr, 1, nullptr, err, "water's copy"))) return false;
+    if (!(auxBelow_ = texture(w_, h_, DXGI_FORMAT_R16G16B16A16_TYPELESS, rt, psr, 1, nullptr, err, "water's copy"))) return false;
     if (!(ao_ = texture(aoW, aoH, kAo, uav, kRest, 1, nullptr, err, "occlusion target"))) return false;
     if (!(aoBlur_ = texture(aoW, aoH, kAo, uav, kRest, 1, nullptr, err, "occlusion target"))) return false;
     const int giW = std::max(1, w_ / 4), giH = std::max(1, h_ / 4);
@@ -3266,8 +3304,27 @@ bool Renderer::makeTargets(std::string* err) {
   auto view = [&](ID3D12Resource* r, int slot) {
     device_->CreateShaderResourceView(r, nullptr, srvCpu(slot, set));
   };
-  view(sceneBelow_.Get(), kSrvWater);
-  view(auxBelow_.Get(), kSrvWater + 1);
+  {
+    ID3D12Resource* const below[2] = {sceneBelow_.Get(), auxBelow_.Get()};
+    D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
+    sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    sv.Texture2D.MipLevels = 1;
+    D3D12_RENDER_TARGET_VIEW_DESC rv{};
+    rv.Format = DXGI_FORMAT_R16G16B16A16_UINT;
+    rv.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+    for (int i = 0; i < 2; i++) {
+      sv.Format = kHdr;
+      device_->CreateShaderResourceView(below[i], &sv, srvCpu(kSrvWater + i, set));
+      sv.Format = DXGI_FORMAT_R16G16B16A16_UINT;
+      device_->CreateShaderResourceView(below[i], &sv, srvCpu(kSrvPlantNote + i, set));
+      device_->CreateRenderTargetView(below[i], &rv, rtv(kRtvPlant + i));
+    }
+    if (samples_ <= 1) {
+      sv.Format = DXGI_FORMAT_R32_FLOAT;
+      device_->CreateShaderResourceView(depth_.Get(), &sv, srvCpu(kSrvPlantNote + 2, set));
+    }
+  }
   view(aux_.Get(), kSrvShafts);
   view(aux_.Get(), kSrvShafts + 1);
   view(contact_.Get(), kSrvContact);
@@ -3685,6 +3742,10 @@ unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, U
   g.bytes = bytes;
   const bool lasts = !g.arenaBytes;  // (a piece of the arena: its buffer is shared, and it is soon gone)
   r->notePlants(m, g.atlases);
+  if (model) {
+    g.plants = m.vertexCount > 0;
+    for (int i = 0; i < m.vertexCount && g.plants; i++) g.plants = m.materials[i] >= kPlantMaterial && m.materials[i] < kImpostorMaterial;
+  }
   std::lock_guard<std::mutex> l(r->meshM_);
   unsigned id = r->nextMesh_++;
   r->meshes_[id] = std::move(g);
@@ -5377,16 +5438,56 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // (Those in the pre-pass depth-equal over it; the rest, the small things
     // on the ground, as any opaque draw.)
     if (!detailDraws_.empty() && detailPso_.count(s)) {
-      list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, dk, 0);
-      for (const bool pre : {true, false}) {
-        bool set = false;
-        for (const DetailDraw& g : detailDraws_) {
-          if (g.pre != pre) continue;
-          if (!set) list_->SetPipelineState(pre && detailPre ? detailEqPso_[s].Get() : detailPso_[s].Get()), set = true;
-          putDetail(g);
-          counting_.sceneDraws++;
-          if (g.args == kNoArgs) counting_.sceneTris += long(g.indices / 3) * long(g.count);
+      // The plants among it, by gPlantLight: with pipelines of their own, and
+      // after the rest, so whatever they have written down at a pixel is what
+      // shows there. (Not by night: their colours can shine then, which
+      // nothing they write down says.)
+      const int how = s > 1 || cb.plants < 0.5f || cb.glow > 0.0f ? kPlantsEach : gPlantLight;
+      Com<ID3D12PipelineState>* own = how == kPlantsOwn ? plantOwnPso_ : how == kPlantsFlat ? plantFlatPso_ : how == kPlantsEach ? nullptr : plantPso_;
+      if (own && (!own[0] || !own[1] || !plantLightPso_)) own = nullptr;
+      auto putAll = [&](bool plants) {
+        list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, dk, 0);
+        for (const bool pre : {true, false}) {
+          bool set = false;
+          for (const DetailDraw& g : detailDraws_) {
+            if (g.pre != pre || (own && g.plants) != plants) continue;
+            const bool over = pre && detailPre;
+            if (!set) list_->SetPipelineState(plants ? own[over].Get() : over ? detailEqPso_[s].Get() : detailPso_[s].Get()), set = true;
+            putDetail(g);
+            counting_.sceneDraws++;
+            if (g.args == kNoArgs) counting_.sceneTris += long(g.indices / 3) * long(g.count);
+          }
         }
+      };
+      putAll(false);
+      if (own == plantPso_) {
+        const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rtS = D3D12_RESOURCE_STATE_RENDER_TARGET, depthWrite = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+        transition(sceneBelow_.Get(), psr, rtS);
+        transition(auxBelow_.Get(), psr, rtS);
+        const D3D12_CPU_DESCRIPTOR_HANDLE notes[3] = {rtv(kRtvPlant), rtv(kRtvPlant + 1), t[2]};
+        const float none[4] = {0, 0, 0, 0};
+        list_->ClearRenderTargetView(notes[1], none, 0, nullptr);  // (the first is only read where the second is written)
+        list_->OMSetRenderTargets(3, notes, FALSE, &d);
+        putAll(true);
+        mark(list_.Get(), "plants written down");
+        transition(sceneBelow_.Get(), rtS, psr);
+        transition(auxBelow_.Get(), rtS, psr);
+        if (how == kPlantsOnce) {
+          transition(depth_.Get(), depthWrite, kRest);
+          list_->OMSetRenderTargets(2, t, FALSE, nullptr);
+          float pk[kDrawConstants] = {};
+          put3(pk, skyFwd);
+          put3(pk + 4, Vector3Scale(skyRight, skyTanX));
+          put3(pk + 8, Vector3Scale(skyUp, skyTanY));
+          pk[12] = float(depth.nearPlane), pk[13] = float(depth.farPlane);
+          list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, pk, 0);
+          list_->SetPipelineState(plantLightPso_.Get());
+          list_->DrawInstanced(3, 1, 0, 0);
+          transition(depth_.Get(), kRest, depthWrite);
+        }
+        list_->OMSetRenderTargets(3, t, FALSE, &d);
+      } else if (own) {
+        putAll(true);
       }
     }
     detailDraws_.clear();

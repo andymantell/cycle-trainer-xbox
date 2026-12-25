@@ -364,6 +364,7 @@ class Renderer {
     UINT arenaOff = 0, arenaBytes = 0;  // its place in arena_ (bytes 0: not there)
     int block = -1;          // which of blocks_ it is in (moveMeshes), else -1
     UINT blockOff = 0, blockBytes = 0;
+    bool plants = false;           // all of it textured plants (plant.hlsli)
     std::vector<uint8_t> atlases;  // the plant atlases its vertices use (the plant pool's references)
     CullBall ball;                 // round its vertices (cull_instances_cs)
     Clusters clusters;             // its clusters (cull_clusters_cs), if it has any
@@ -671,6 +672,7 @@ class Renderer {
     UINT patchesAt = 0;
     const Vector4* at = nullptr;
     UINT draws = 1;
+    bool plants = false;  // all of the model textured plants (plant.hlsli)
   };
   // What a pass can't see left out by the GPU (core/geo_cull.h; cull_*_cs):
   // the passes hand their draws over, and get back draws whose counts the
@@ -764,6 +766,12 @@ class Renderer {
   std::map<int, Com<ID3D12PipelineState>> detailPso_;  // by sample count
   // Its depth pre-pass and the lit pass depth-equal over it (as prepassPso_, worldEqPso_), by sample count.
   std::map<int, Com<ID3D12PipelineState>> detailPrepassPso_, detailEqPso_;
+  // The plants among it (plant.hlsli, core/detail.h gPlantLight): written
+  // down, over the pre-pass and not (the small ones), then lit over the whole
+  // screen. And for timing, their own shader and none. By pre-pass or not.
+  // They write into the water's copies (sceneBelow_, auxBelow_), which hold
+  // nothing till the scene is drawn: no memory of their own.
+  Com<ID3D12PipelineState> plantPso_[2], plantOwnPso_[2], plantFlatPso_[2], plantLightPso_;
   Com<ID3D12PipelineState> detailDepthPso_;  // the shadow maps' (drawn as they come)
   Com<ID3D12PipelineState> canopyDetailPso_;  // the canopy map's, for the instanced trees
   // Temporal antialiasing: the world's motion target, the two histories
