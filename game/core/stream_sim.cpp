@@ -20,7 +20,6 @@ namespace {
 
 constexpr float kG = 9.81f;
 constexpr int N = StreamSim::kN;
-constexpr float kDx = StreamSim::kDx;
 constexpr size_t kCells = size_t(N) * size_t(N);
 
 float ramp(float a, float b, float x) {
@@ -147,11 +146,18 @@ struct NoTinies {
 
 }  // namespace
 
+bool StreamSim::mine(const Terrain& t) const {
+  for (const Terrain::Channel& ch : t.channels())
+    if (ch.river == rivers_) return true;
+  return false;
+}
+
 // What a channel carries, and how it runs at each of its points. The flow:
 // what its slope near the rider's way gives a stony stream (Manning's
 // formula, n 0.05), what all but a quarter of its points there could each
 // carry (at the middle of them, the narrow and the level ones backed up a
-// hand's breadth over their stones).
+// hand's breadth over their stones). A river's, by its rapids: its pools
+// would hold far more than they ever carry.
 void StreamSim::learn(const Stage& st, size_t k) {
   Flow& fl = flows_[k];
   if (fl.known) return;
@@ -167,36 +173,39 @@ void StreamSim::learn(const Stage& st, size_t k) {
     float run = 0;
     for (size_t j = a + 1; j <= b; j++) run += std::hypot(ch.pts[j].x - ch.pts[j - 1].x, ch.pts[j].z - ch.pts[j - 1].z);
     fall[i] = std::max(0.0f, ch.pts[a].y - ch.pts[b].y) / std::max(run, 0.5f);
-    const float v = std::clamp(std::pow(deep[i] * 0.7f, 0.667f) * std::sqrt(std::max(fall[i], 0.002f)) / 0.05f, 0.35f, 1.4f);
+    const float v = std::clamp(std::pow(deep[i] * 0.7f, 0.667f) * std::sqrt(std::max(fall[i], 0.002f)) / (ch.river ? 0.042f : 0.05f), 0.35f, ch.river ? 2.4f : 1.4f);
     would.push_back(area[i] * v);
-    if (t.roadDistAt(ch.pts[i].x, ch.pts[i].z) < 25 && (ch.group.empty() || ch.group[i] == 0)) near.push_back(would.back());
+    if (t.roadDistAt(ch.pts[i].x, ch.pts[i].z) < (ch.river ? 45 : 25) && (ch.group.empty() || ch.group[i] == 0) && (ch.rapid.empty() || ch.rapid[i] > 0.8f)) near.push_back(would.back());
   }
   std::vector<float>& of = near.empty() ? would : near;
   if (of.empty()) return;
-  std::nth_element(of.begin(), of.begin() + long(of.size() / 4), of.end());
-  fl.q = of[of.size() / 4];
+  const size_t which = ch.river ? of.size() * 6 / 10 : of.size() / 4;
+  std::nth_element(of.begin(), of.begin() + long(which), of.end());
+  fl.q = of[which];
   fl.v.resize(n), fl.drag.resize(n);
   for (size_t i = 0; i < n; i++) {
     fl.v[i] = std::clamp(fl.q / area[i], 0.05f, 2.5f);
-    // (Three fifths of it: the stones in the way do the rest.)
-    fl.drag[i] = std::clamp(0.6f * kG * fall[i] * deep[i] / (fl.v[i] * fl.v[i]), 0.015f, 1.0f);
+    // (Three fifths of it: the stones in the way do the rest. In a river's
+    // rapids, with more of them, a quarter.)
+    const float bed = ch.rapid.empty() ? 0.6f : 0.6f - 0.35f * ch.rapid[i];
+    fl.drag[i] = std::clamp(bed * kG * fall[i] * deep[i] / (fl.v[i] * fl.v[i]), 0.015f, 1.0f);
   }
 }
 
 bool StreamSim::follow(const Stage& st, Vector3 focus) {
   constexpr int kSnap = 32;  // cells: the window moves 3.2 m at a time
-  const float snap = kSnap * kDx;
+  const float snap = kSnap * dx_;
   const bool anew = stage_ != &st || stageIndex_ != st.index || in_.empty();
   if (anew) {
     stage_ = &st, stageIndex_ = st.index;
     flows_.assign(st.terrain->channels().size(), {});
     in_.assign(kCells, 0), tint_.assign(kCells, Color{});
-    for (auto* v : {&b_, &e_, &h_, &f_, &de_, &du_, &dw_, &cd_, &ez_, &u_, &w_, &qu_, &qw_, &u2_, &w2_, &f2_, &ou_, &ow_}) v->assign(kCells, 0.0f);
+    for (auto* v : {&b_, &e_, &h_, &f_, &de_, &du_, &dw_, &cd_, &ez_, &u_, &w_, &qu_, &qw_, &u2_, &w2_, &f2_, &ou_, &ow_, &s_, &off_, &even_}) v->assign(kCells, 0.0f);
   }
-  const float cx = x0_ + kSpan / 2, cz = z0_ + kSpan / 2;
+  const float cx = x0_ + span_ / 2, cz = z0_ + span_ / 2;
   if (!anew && std::fabs(focus.x - cx) < snap * 0.75f && std::fabs(focus.z - cz) < snap * 0.75f) return wet_ > 0;
-  const float nx = std::floor((focus.x - kSpan / 2) / snap + 0.5f) * snap, nz = std::floor((focus.z - kSpan / 2) / snap + 0.5f) * snap;
-  const int sx = anew ? N : int(std::lround((nx - x0_) / kDx)), sz = anew ? N : int(std::lround((nz - z0_) / kDx));
+  const float nx = std::floor((focus.x - span_ / 2) / snap + 0.5f) * snap, nz = std::floor((focus.z - span_ / 2) / snap + 0.5f) * snap;
+  const int sx = anew ? N : int(std::lround((nx - x0_) / dx_)), sz = anew ? N : int(std::lround((nz - z0_) / dx_));
   x0_ = nx, z0_ = nz;
   // What the window still covers keeps its water.
   std::vector<uint8_t> kept(kCells, 0);
@@ -206,7 +215,7 @@ bool StreamSim::follow(const Stage& st, Vector3 focus) {
       for (int z = std::max(0, -sz); z < std::min(N, N - sz); z++)
         for (int x = std::max(0, -sx); x < std::min(N, N - sx); x++) v[size_t(z * N + x)] = old[size_t((z + sz) * N + x + sx)];
     };
-    for (auto* v : {&b_, &e_, &f_, &u_, &w_}) shift(*v);
+    for (auto* v : {&b_, &e_, &f_, &u_, &w_, &s_, &ez_}) shift(*v);
     shift(in_);
     for (int z = std::max(0, -sz); z < std::min(N, N - sz); z++)
       for (int x = std::max(0, -sx); x < std::min(N, N - sx); x++) kept[size_t(z * N + x)] = in_[size_t(z * N + x)];
@@ -219,41 +228,45 @@ bool StreamSim::follow(const Stage& st, Vector3 focus) {
 // kept from before the bed and the water as it starts.
 void StreamSim::fill(const Stage& st, const std::vector<uint8_t>& kept) {
   const Terrain& t = *st.terrain;
-  const float x1 = x0_ + kSpan, z1 = z0_ + kSpan;
+  const float x1 = x0_ + span_, z1 = z0_ + span_;
   std::fill(in_.begin(), in_.end(), uint8_t(0));
+  // (Kept, but held at the old window's edge till now: it starts afresh, as what's new does.)
+  std::vector<uint8_t> held(rivers_ ? kCells : 0);
+  for (size_t c = 0; c < held.size(); c++) held[c] = kept[c] && ez_[c] > 0;
   std::vector<float> edge(kCells, FLT_MAX);  // how far outside its water's edge each is, of the nearest channel
   const std::vector<Terrain::Channel>& chans = t.channels();
   for (size_t k = 0; k < chans.size(); k++) {
     const Terrain::Channel& ch = chans[k];
+    if (ch.river != rivers_) continue;
     const size_t n = ch.pts.size();
     for (size_t i = 0; i + 1 < n; i++) {
       const Vector3 p = ch.pts[i], q = ch.pts[i + 1];
-      const float out = 0.55f, R = std::max(ch.half[i], ch.half[i + 1]) + out;
+      const float out = rivers_ ? 0.9f : 0.55f, R = std::max(ch.half[i], ch.half[i + 1]) + out;
       if (std::max(p.x, q.x) + R < x0_ || std::min(p.x, q.x) - R > x1 || std::max(p.z, q.z) + R < z0_ || std::min(p.z, q.z) - R > z1) continue;
       learn(st, k);
       const Flow& fl = flows_[k];
       if (fl.v.empty()) break;
       const float ex = q.x - p.x, ez = q.z - p.z, l2 = std::max(ex * ex + ez * ez, 1e-6f), l = std::sqrt(l2);
       // (Never the window's outermost squares: every one worked out has neighbours.)
-      const int xa = std::max(2, int((std::min(p.x, q.x) - R - x0_) / kDx)), xb = std::min(N - 3, int((std::max(p.x, q.x) + R - x0_) / kDx) + 1);
-      const int za = std::max(2, int((std::min(p.z, q.z) - R - z0_) / kDx)), zb = std::min(N - 3, int((std::max(p.z, q.z) + R - z0_) / kDx) + 1);
+      const int xa = std::max(2, int((std::min(p.x, q.x) - R - x0_) / dx_)), xb = std::min(N - 3, int((std::max(p.x, q.x) + R - x0_) / dx_) + 1);
+      const int za = std::max(2, int((std::min(p.z, q.z) - R - z0_) / dx_)), zb = std::min(N - 3, int((std::max(p.z, q.z) + R - z0_) / dx_) + 1);
       for (int z = za; z <= zb; z++)
         for (int x = xa; x <= xb; x++) {
-          const float px = x0_ + (float(x) + 0.5f) * kDx, pz = z0_ + (float(z) + 0.5f) * kDx;
+          const float px = x0_ + (float(x) + 0.5f) * dx_, pz = z0_ + (float(z) + 0.5f) * dx_;
           const float s = std::clamp(((px - p.x) * ex + (pz - p.z) * ez) / l2, 0.0f, 1.0f);
           const float d = std::hypot(p.x + ex * s - px, p.z + ez * s - pz);
+          const float in = std::min({px - x0_, x1 - px, pz - z0_, z1 - pz}) - inset_;
           const float H = ch.half[i] + (ch.half[i + 1] - ch.half[i]) * s;
           const size_t c = size_t(z * N + x);
-          if (d - H > out || d - H >= edge[c]) continue;
+          if (in < 0 || d - H > out || d - H >= edge[c]) continue;
           edge[c] = d - H;
           in_[c] = 1;
           de_[c] = p.y + (q.y - p.y) * s;
           const float v = (fl.v[i] + (fl.v[i + 1] - fl.v[i]) * s) * 1.3f * (1 - 0.75f * std::min(1.0f, (d / std::max(H, 0.1f)) * (d / std::max(H, 0.1f))));
           du_[c] = v * ex / l, dw_[c] = v * ez / l;
           cd_[c] = fl.drag[i] + (fl.drag[i + 1] - fl.drag[i]) * s;
-          const float in = std::min({px - x0_, x1 - px, pz - z0_, z1 - pz});
           const float fromEnd = std::min((float(i) + s) * l, (float(n - 2 - i) + 1 - s) * l);
-          ez_[c] = std::max(1 - ramp(0.3f, kEase, in), 1 - ramp(0.3f, 1.5f, fromEnd));
+          ez_[c] = std::max(1 - ramp(0.3f, ease_, in), 1 - ramp(0.3f, 1.5f, fromEnd));
         }
     }
   }
@@ -265,7 +278,7 @@ void StreamSim::fill(const Stage& st, const std::vector<uint8_t>& kept) {
       continue;
     }
     if (!kept[c]) {
-      const float px = x0_ + (float(c % size_t(N)) + 0.5f) * kDx, pz = z0_ + (float(c / size_t(N)) + 0.5f) * kDx;
+      const float px = x0_ + (float(c % size_t(N)) + 0.5f) * dx_, pz = z0_ + (float(c / size_t(N)) + 0.5f) * dx_;
       b_[c] = t.surfaceAt(px, pz);
       // Cobbles too small for the land's own mesh: under the water only.
       if (b_[c] < de_[c]) b_[c] += 0.07f * (lumps(px * 2.3f, pz * 2.3f) - 0.45f) + 0.04f * (lumps(px * 5.1f + 9, pz * 5.1f) - 0.5f);
@@ -282,7 +295,7 @@ void StreamSim::fill(const Stage& st, const std::vector<uint8_t>& kept) {
       Vector3 v[3];
       for (int j = 0; j < 3; j++) {
         v[j] = Vector3Transform(sp.pos[i + size_t(j)], s.m);
-        v[j].x = (v[j].x - x0_) / kDx - 0.5f, v[j].z = (v[j].z - z0_) / kDx - 0.5f;
+        v[j].x = (v[j].x - x0_) / dx_ - 0.5f, v[j].z = (v[j].z - z0_) / dx_ - 0.5f;
       }
       const float det = (v[1].x - v[0].x) * (v[2].z - v[0].z) - (v[2].x - v[0].x) * (v[1].z - v[0].z);
       if (std::fabs(det) < 1e-6f) continue;
@@ -299,17 +312,20 @@ void StreamSim::fill(const Stage& st, const std::vector<uint8_t>& kept) {
         }
     }
   }
+  if (rivers_) settleNew(kept, held);
   for (size_t c = 0; c < kCells; c++) {
     if (!in_[c]) continue;
     wet_++;
     tint_[c] = water;
     if (!kept[c]) {
-      e_[c] = std::max(de_[c], b_[c]);
+      e_[c] = std::max(de_[c] + off_[c], b_[c]);
       const bool dry = e_[c] - b_[c] < kDry;
       u_[c] = in_[c - 1] && !dry ? du_[c] : 0.0f, w_[c] = in_[c - size_t(N)] && !dry ? dw_[c] : 0.0f, f_[c] = 0;
     }
+    if (rivers_ && held[c]) e_[c] = s_[c] = de_[c] + off_[c];
     e_[c] = std::max(e_[c], b_[c]);
     h_[c] = e_[c] - b_[c];
+    if (!kept[c]) s_[c] = e_[c];
   }
   rows_.clear();
   for (int z = 0; z < N; z++)
@@ -335,6 +351,60 @@ void StreamSim::fill(const Stage& st, const std::vector<uint8_t>& kept) {
     }
 }
 
+// The level each square new to the window starts at. A river's water stands
+// some centimetres off the channel's own level once it has settled, more in
+// one place than another: started at the channel's, each new stretch found
+// that by a wave a few centimetres high running straight across the river.
+// So it starts as far off as the settled water beside it stands, square by
+// square outwards from that.
+void StreamSim::settleNew(const std::vector<uint8_t>& kept, const std::vector<uint8_t>& held) {
+  constexpr float kMost = 0.15f;
+  std::vector<uint8_t> known(kCells, 0);
+  std::vector<int> edge, next;
+  std::vector<float> to;
+  const int by[8] = {-1, 1, -N, N, -N - 1, -N + 1, N - 1, N + 1};
+  // The channel's level, evened out over a metre: taken from the nearest of
+  // its lengths, it steps where they meet round a bend. (A slope stays one.)
+  std::vector<int> mine;
+  for (size_t c = 0; c < kCells; c++)
+    if (in_[c]) mine.push_back(int(c));
+  even_ = de_;
+  to.resize(mine.size());
+  for (int pass = 0; pass < 16; pass++) {
+    for (size_t k = 0; k < mine.size(); k++) {
+      const int c = mine[k];
+      float sum = even_[size_t(c)], n = 1;
+      for (int o : by)
+        // (In pairs across it, so a slope isn't flattened at the banks.)
+        if (in_[size_t(c + o)] && in_[size_t(c - o)]) sum += even_[size_t(c + o)], n += 1;
+      to[k] = sum / n;
+    }
+    for (size_t k = 0; k < mine.size(); k++) even_[size_t(mine[k])] = to[k];
+  }
+  std::fill(off_.begin(), off_.end(), 0.0f);
+  for (size_t c = 0; c < kCells; c++)
+    if (in_[c] && kept[c] && !held[c] && e_[c] - b_[c] > kDry) known[c] = 1, off_[c] = std::clamp(e_[c] - even_[c], -kMost, kMost);
+  // (known: 1 has a level, 2 is in line for one.)
+  auto beside = [&](int c) {
+    for (int o : by)
+      if (in_[size_t(c + o)] && !known[size_t(c + o)]) known[size_t(c + o)] = 2, next.push_back(c + o);
+  };
+  for (size_t c = 0; c < kCells; c++)
+    if (known[c] == 1) beside(int(c));
+  while (!next.empty()) {
+    edge.swap(next), next.clear(), to.clear();
+    for (int c : edge) {
+      float sum = 0, n = 0;
+      for (int o : by)
+        if (known[size_t(c + o)] == 1) sum += off_[size_t(c + o)], n += 1;
+      to.push_back(n > 0 ? sum / n : 0.0f);
+    }
+    for (size_t k = 0; k < edge.size(); k++) off_[size_t(edge[k])] = to[k], known[size_t(edge[k])] = 1;
+    for (int c : edge) beside(c);
+  }
+  for (int c : mine) off_[size_t(c)] += even_[size_t(c)] - de_[size_t(c)];
+}
+
 // One step of the shallow water equations: velocities on the squares'
 // sides, levels in their middles (Stelling and Duinmeijer 2003: momentum
 // kept, so a fast shallow run breaks into slow deep water as it should,
@@ -343,7 +413,8 @@ void StreamSim::step(float dt, const StreamPush* push, int pushes) {
   const float *b = b_.data(), *u = u_.data(), *w = w_.data(), *cd = cd_.data(), *ou = ou_.data(), *ow = ow_.data();
   float *e = e_.data(), *h = h_.data(), *qu = qu_.data(), *qw = qw_.data(), *u2 = u2_.data(), *w2 = w2_.data();
   const uint8_t* in = in_.data();
-  const float g = kG * dt / kDx, idx = dt / kDx, most = 0.22f * kDx / dt;
+  constexpr float kDx = StreamSim::kDx;
+  const float g = kG * dt / dx_, idx = dt / dx_, most = 0.22f * dx_ / dt;
   // The flow through each side: the depth coming from upstream, over the higher bed.
   auto flows = [&] {
     across(rows_, true, [&](int i, auto wide) {
@@ -393,14 +464,14 @@ void StreamSim::step(float dt, const StreamPush* push, int pushes) {
   // The wheels: the water they're in goes with them, some of it.
   for (int k = 0; k < pushes; k++) {
     const StreamPush& p = push[k];
-    const int R = int(std::ceil(p.r / kDx)) + 1, cx = int((p.p.x - x0_) / kDx), cz = int((p.p.z - z0_) / kDx);
+    const int R = int(std::ceil(p.r / dx_)) + 1, cx = int((p.p.x - x0_) / dx_), cz = int((p.p.z - z0_) / dx_);
     if (cx < R + 3 || cz < R + 3 || cx > N - R - 4 || cz > N - R - 4) continue;
     for (int z = cz - R; z <= cz + R; z++)
       for (int x = cx - R; x <= cx + R; x++) {
         const int i = z * N + x;
         if (!in[i] || h[i] < kDry || p.p.y > e[i]) continue;  // (not from up on a bridge)
-        const float d = std::hypot(x0_ + (float(x) + 0.5f) * kDx - p.p.x, z0_ + (float(z) + 0.5f) * kDx - p.p.z);
-        const float share = 0.4f * std::max(0.0f, 1 - d / (p.r + kDx)) * std::min(1.0f, dt * 60);
+        const float d = std::hypot(x0_ + (float(x) + 0.5f) * dx_ - p.p.x, z0_ + (float(z) + 0.5f) * dx_ - p.p.z);
+        const float share = 0.4f * std::max(0.0f, 1 - d / (p.r + dx_)) * std::min(1.0f, dt * 60);
         if (in[i - 1]) u2[i] += (std::clamp(p.v.x, -2.2f, 2.2f) - u2[i]) * share;
         if (in[i - N]) w2[i] += (std::clamp(p.v.z, -2.2f, 2.2f) - w2[i]) * share;
       }
@@ -410,7 +481,7 @@ void StreamSim::step(float dt, const StreamPush* push, int pushes) {
   flows();
   // The levels, and the foam: made where the flow runs together and breaks
   // (fast into slow), carried off with it, gone in a second or two.
-  const float *f = f_.data(), *du = du_.data(), *dw = dw_.data(), *de = de_.data(), *ez = ez_.data();
+  const float *f = f_.data(), *du = du_.data(), *dw = dw_.data(), *de = de_.data(), *ez = ez_.data(), *off = off_.data();
   float* f2 = f2_.data();
   const float fade = std::exp(-dt / 0.9f);
   across(rows_, false, [&](int i, auto wide) {
@@ -424,7 +495,7 @@ void StreamSim::step(float dt, const StreamPush* push, int pushes) {
     const F side = pick(right, F::at(f + i + 1), F::at(f + i - 1)), next = pick(below, F::at(f + i + N), F::at(f + i - N));
     const F corner = pick(below, pick(right, F::at(f + i + N + 1), F::at(f + i + N - 1)), pick(right, F::at(f + i - N + 1), F::at(f + i - N - 1)));
     const F came = (F::at(f + i) * (one - ax) + side * ax) * (one - az) + (next * (one - ax) + corner * ax) * az;
-    const F shut = (ui - ur + wi - wd) * F(1 / kDx);  // how fast it runs together (1/s)
+    const F shut = (ui - ur + wi - wd) * F(1 / kDx);  // how fast it runs together (1/s, of a stream's squares: a river's, wider, break as readily)
     const F deep = within((hi - F(0.01f)) * F(1 / 0.03f), 0.0f, 1.0f);
     const F made = upper(none, shut - F(2.5f)) * lower(one, root(cu * cu + cw * cw) * F(1 / 0.8f)) * deep * deep * (F(3.0f) - F(2.0f) * deep);
     pick(hi > F(kDry), lower(one, came * F(fade) + made * F(dt * 1.3f)), none).to(f2 + i);
@@ -447,7 +518,7 @@ void StreamSim::step(float dt, const StreamPush* push, int pushes) {
   // Eased to the channel's own at the edges and ends.
   for (const int i : eased_) {
     const float k = 1 - std::exp(-dt * 10 * ez[i]);
-    e[i] = std::max(b[i], e[i] + (de[i] - e[i]) * k), h[i] = e[i] - b[i];
+    e[i] = std::max(b[i], e[i] + (de[i] + off[i] - e[i]) * k), h[i] = e[i] - b[i];
     if (h[i] < kDry) continue;
     if (in[i - 1]) u_[size_t(i)] += (du[i] - u[i]) * k;
     if (in[i - N]) w_[size_t(i)] += (dw[i] - w[i]) * k;
@@ -456,7 +527,7 @@ void StreamSim::step(float dt, const StreamPush* push, int pushes) {
 
 void StreamSim::run(float dt, const StreamPush* push, int pushes) {
   if (!wet_ || dt <= 0) return;
-  const int n = std::max(1, int(std::ceil(dt / kStep - 1e-3f)));
+  const int n = std::max(1, int(std::ceil(dt / step_ - 1e-3f)));
   const float each = dt / float(n);
   const NoTinies quick;
   std::vector<StreamPush> at(push, push + pushes);
@@ -465,24 +536,29 @@ void StreamSim::run(float dt, const StreamPush* push, int pushes) {
     for (int j = 0; j < pushes; j++) at[size_t(j)].p = Vector3Subtract(push[j].p, Vector3Scale(push[j].v, dt - each * float(k + 1)));
     step(each, at.data(), pushes);
   }
+  if (!rivers_) return;
+  const float k = 1 - std::exp(-dt / kCalm);
+  for (const Span& r : rows_)
+    for (size_t c = size_t(r.z * N + r.a), end = size_t(r.z * N + r.b); c < end; c++) s_[c] = h_[c] > kDry ? s_[c] + (e_[c] - s_[c]) * k : e_[c];
 }
 
 void StreamSim::surface(StreamSurface& out, float x, float z, float half) const {
   out.verts.clear(), out.index.clear();
-  const float room = kSpan / 2 - 0.4f;
-  const float mx = x0_ + kSpan / 2, mz = z0_ + kSpan / 2;
+  const float room = span_ / 2 - inset_ - 4 * dx_;
+  const float mx = x0_ + span_ / 2, mz = z0_ + span_ / 2;
   out.x = std::clamp(x, mx - room + half, mx + room - half), out.z = std::clamp(z, mz - room + half, mz + room - half), out.half = half;
   if (half > room) out.x = mx, out.z = mz, out.half = room;
   if (!wet_) return;
   // Each square's level; where it's dry, its wet neighbours', so the sheet
   // runs on into the bank and the stones and meets them at the water's
   // line, not in steps a square wide.
+  const std::vector<float>& level = rivers_ ? s_ : e_;
   static thread_local std::vector<float> lv;
   static thread_local std::vector<uint32_t> id;
   constexpr float kNone = -FLT_MAX;
   if (lv.empty()) lv.assign(kCells, kNone), id.assign(kCells, UINT32_MAX);  // (and left so below)
-  const int xa = std::max(2, int((out.x - out.half - x0_) / kDx) - 1), xb = std::min(N - 3, int((out.x + out.half - x0_) / kDx) + 1);
-  const int za = std::max(2, int((out.z - out.half - z0_) / kDx) - 1), zb = std::min(N - 3, int((out.z + out.half - z0_) / kDx) + 1);
+  const int xa = std::max(2, int((out.x - out.half - x0_) / dx_) - 1), xb = std::min(N - 3, int((out.x + out.half - x0_) / dx_) + 1);
+  const int za = std::max(2, int((out.z - out.half - z0_) / dx_) - 1), zb = std::min(N - 3, int((out.z + out.half - z0_) / dx_) + 1);
   auto wetAt = [&](size_t c) { return h_[c] > kDry; };  // (0 where there's no channel)
   // (Only the squares in the channels and those beside them: a small part of the window.)
   for (const Cell& at : near_) {
@@ -492,26 +568,33 @@ void StreamSim::surface(StreamSurface& out, float x, float z, float half) const 
     float sum = 0, n = 0;
     if (wetAt(c)) {
       // (A little smoothed: a step's own chatter from square to square isn't a wave.)
-      sum = 4 * e_[c], n = 4;
+      sum = 4 * level[c], n = 4;
       for (size_t o : {c - 1, c + 1, c - size_t(N), c + size_t(N)})
-        if (wetAt(o)) sum += e_[o], n += 1;
+        if (wetAt(o)) sum += level[o], n += 1;
     } else {
       for (int dz = -1; dz <= 1; dz++)
         for (int dx = -1; dx <= 1; dx++) {
           const size_t o = size_t(int(c) + dz * N + dx);
-          if (wetAt(o)) sum += e_[o], n += 1;
+          if (wetAt(o)) sum += level[o], n += 1;
         }
     }
-    if (n > 0) lv[c] = sum / n;
+    if (n <= 0) continue;
+    lv[c] = sum / n;
+    if (rivers_) {
+      // (Come to the channel's own level by the edge, where the painted water carries on from it.)
+      const float px = x0_ + (float(xx) + 0.5f) * dx_, pz = z0_ + (float(zz) + 0.5f) * dx_;
+      const float in = std::clamp((out.half - std::max(std::fabs(px - out.x), std::fabs(pz - out.z))) / 8, 0.0f, 1.0f);
+      lv[c] = even_[c] + (lv[c] - even_[c]) * in * in * (3 - 2 * in);
+    }
   }
   auto vert = [&](size_t c) {
     if (id[c] != UINT32_MAX) return id[c];
     StreamVertex v{};
     const int xx = int(c % size_t(N)), zz = int(c / size_t(N));
-    v.pos[0] = x0_ + (float(xx) + 0.5f) * kDx, v.pos[1] = lv[c], v.pos[2] = z0_ + (float(zz) + 0.5f) * kDx;
+    v.pos[0] = x0_ + (float(xx) + 0.5f) * dx_, v.pos[1] = lv[c], v.pos[2] = z0_ + (float(zz) + 0.5f) * dx_;
     auto tilt = [&](size_t a, size_t b) {
       const float la = lv[a] == kNone ? lv[c] : lv[a], lb = lv[b] == kNone ? lv[c] : lv[b];
-      return std::clamp((lb - la) / (2 * kDx), -1.0f, 1.0f);
+      return std::clamp((lb - la) / (2 * dx_), -1.0f, 1.0f);
     };
     const size_t from = wetAt(c) ? c : [&] {
       for (size_t o : {c - 1, c + 1, c - size_t(N), c + size_t(N)})
@@ -542,7 +625,7 @@ void StreamSim::surface(StreamSurface& out, float x, float z, float half) const 
 
 bool StreamSim::at(float x, float z, At* out) const {
   if (!wet_) return false;
-  const int cx = int(std::floor((x - x0_) / kDx)), cz = int(std::floor((z - z0_) / kDx));
+  const int cx = int(std::floor((x - x0_) / dx_)), cz = int(std::floor((z - z0_) / dx_));
   if (cx < 1 || cz < 1 || cx >= N - 1 || cz >= N - 1) return false;
   const size_t c = size_t(cz * N + cx);
   if (!in_[c]) return false;
@@ -558,7 +641,7 @@ void StreamWater::work() {
     l.unlock();
     const auto t0 = std::chrono::steady_clock::now();
     if (sim_.follow(*st_, at_)) sim_.run(dt_, push_.data(), int(push_.size()));
-    sim_.surface(made_, at_.x, at_.z, StreamSim::kSpan / 2 - 2.8f);
+    sim_.surface(made_, at_.x, at_.z, sim_.reach());
     ms_ = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
     l.lock();
     busy_ = false, fresh_ = true;
@@ -577,7 +660,7 @@ void StreamWater::wait() {
 }
 
 void StreamWater::update(const Stage& st, Vector3 ahead, const StreamPush* push, int pushes, float dt) {
-  if (!st.terrain || st.terrain->channels().empty() || st.terrain->frozen) {
+  if (!st.terrain || !sim_.mine(*st.terrain) || st.terrain->frozen) {
     clear();
     return;
   }
@@ -603,15 +686,15 @@ void StreamWater::update(const Stage& st, Vector3 ahead, const StreamPush* push,
 void StreamWater::settle(const Stage& st, Vector3 ahead, float seconds) {
   if (thread_.joinable()) wait();
   fresh_ = false, shown_ = {};
-  if (!st.terrain || st.terrain->channels().empty() || st.terrain->frozen) {
+  if (!st.terrain || !sim_.mine(*st.terrain) || st.terrain->frozen) {
     clear();
     return;
   }
   // (Twice in one place, as a shot's warm-up does: settled already.)
   const float x0 = sim_.minX(), z0 = sim_.minZ();
   const bool had = sim_.any() && sim_.of() == &st;
-  if (sim_.follow(st, ahead) && !(had && sim_.minX() == x0 && sim_.minZ() == z0)) sim_.run(seconds);
-  sim_.surface(shown_, ahead.x, ahead.z, StreamSim::kSpan / 2 - 2.8f);
+  if (sim_.follow(st, ahead) && !(had && sim_.minX() == x0 && sim_.minZ() == z0)) sim_.run(seconds), sim_.drawAsIs();
+  sim_.surface(shown_, ahead.x, ahead.z, sim_.reach());
 }
 
 void StreamWater::clear() {

@@ -2507,7 +2507,9 @@ void putRockAsIs(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p) 
     DetailPiece pc;
     pc.kind = gRocks->kind(name, false, L.shadow, mat(Material::Rock), kRockNear * L.levels, kRockLite * L.levels);
     pc.at = {m.m12, m.m13, m.m14}, pc.yaw = std::atan2(m.m8, m.m0), pc.scale = sc;
-    pc.rank = L.rank(m), pc.reach = L.reach;
+    // (Whole from close to: the last sixth in rank are never drawn full size (detail.hlsli
+    // detailStand), and the water ran round a stone bigger than the one seen, or one not there.)
+    pc.rank = 0.8f * L.rank(m), pc.reach = L.reach;
     gRocks->add(pc);
     return;
   }
@@ -3005,11 +3007,22 @@ RockTall rockTall(const std::string& name) {
 // are set by where their tops come, a few centimetres to a foot out of the
 // water, and gathered as a stream gathers them: in riffles five to seven
 // widths apart, with a slack pool between that has only the odd one.
+// The channels, the wide rivers' after the rest. (Each stone is a throw of
+// the same dice: so the streams' lie as they would without a river.)
+std::vector<const Terrain::Channel*> riversLast(const Terrain& t) {
+  std::vector<const Terrain::Channel*> all;
+  for (const bool river : {false, true})
+    for (const Terrain::Channel& ch : t.channels())
+      if (ch.river == river) all.push_back(&ch);
+  return all;
+}
+
 void riffleStones(const Road& road, const Terrain& t, bool jungle, TiledSoup& soup, uint32_t seed) {
   std::mt19937 rng(seed + 977);
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
-  for (const Terrain::Channel& ch : t.channels()) {
+  for (const Terrain::Channel* c : riversLast(t)) {
+    const Terrain::Channel& ch = *c;
     const size_t n = ch.pts.size();
     float next = 2 + 6 * u(rng), along = 0, long_ = 3;  // the next riffle's middle, and its length
     std::vector<Vector2> last;  // the ones just set: where along, and how wide (they never dam it)
@@ -3022,7 +3035,10 @@ void riffleStones(const Road& road, const Terrain& t, bool jungle, TiledSoup& so
       if (off > 45) continue;
       const Vector3 d = Vector3Normalize({ch.pts[i + 1].x - ch.pts[i - 1].x, 0, ch.pts[i + 1].z - ch.pts[i - 1].z}), side{-d.z, 0, d.x};
       const float in = 1 - smoothstep(0.5f, 1.0f, std::fabs(along - next) / std::max(long_, 0.5f));
-      float want = step * H * (0.3f + 2.4f * in);  // stones along this bit
+      // Stones along this bit. (A river's lie where its rapids are,
+      // landform.cpp shapeRiver: big ones, with water between them.)
+      const float fast = ch.rapid.empty() ? 0.0f : ch.rapid[i];
+      float want = ch.river ? step * H * (0.02f + 0.36f * fast) : step * H * (0.3f + 2.4f * in);
       for (; want > 0; want -= 1) {
         if (u(rng) > want) continue;
         // (A few places tried for each: where the bed falls away steeply, even a big one would sit too low.)
@@ -3035,9 +3051,9 @@ void riffleStones(const Road& road, const Terrain& t, bool jungle, TiledSoup& so
           const std::string name = std::string(jungle ? "mossrock_" : "rock_") + char('0' + int(u(rng) * 15) % (jungle ? 3 : 5));
           const RockTall r = rockTall(name);
           const float size = std::max(partSize(name), 0.1f), tall = std::max(r.hi - r.lo, 0.05f) / size;
-          const float r0 = u(rng), out = 0.07f + 0.3f * r0 * r0;       // its top over the water
+          const float r0 = u(rng), out = ch.river ? 0.08f + 0.75f * r0 * r0 : 0.07f + 0.3f * r0 * r0;  // its top over the water
           // (Its foot all on the bed, none of it hanging, and as wide as it takes to stand that far out from there.)
-          const float yaw = u(rng) * 6.283f, most = std::min(1.4f, 0.75f * H + 0.2f);
+          const float yaw = u(rng) * 6.283f, most = std::min(ch.river ? 3.0f : 1.4f, 0.75f * H + 0.2f);
           float wide = std::min((std::max(0.0f, b0.y - lowGround(t, b0, 0.1f)) + out + 0.05f) / tall * (1 + 0.3f * u(rng)), most), top = 0;
           for (int k = 0; k < 5; k++) {
             const Matrix m = place({b0.x, b0.y, b0.z}, yaw, wide / size);
@@ -3082,7 +3098,8 @@ void channelStones(const Road& road, const Terrain& t, const Biome& B, TiledSoup
   const bool jungle = B.id == BiomeId::Rainforest;
   const char* rockName = jungle ? "mossrock_" : "rock_";
   auto rockOf = [&]() { return std::string(rockName) + char('0' + int(u(rng) * 15) % (jungle ? 3 : 5)); };
-  for (const Terrain::Channel& ch : t.channels()) {
+  for (const Terrain::Channel* c : riversLast(t)) {
+    const Terrain::Channel& ch = *c;
     const size_t n = ch.pts.size();
     for (size_t i = 1; i + 1 < n; i++) {
       if (ch.group[i] > 0) continue;  // (a fall's pool has its own boulders)
@@ -4619,7 +4636,7 @@ float houseSite(const Terrain& t, Vector3 q, Vector3 from, float relief = 0.7f) 
       float h = t.heightAt(q.x + dx, q.z + dz);
       lo = std::min(lo, h), hi = std::max(hi, h);
     }
-  if (hi - lo > relief || lo < t.waterY + 1 || t.riverAt(q.x, q.z) > 0.01f) return NAN;
+  if (hi - lo > relief || lo < t.waterY + 1 || t.riverLandAt(q.x, q.z) > 0.01f) return NAN;
   for (float f = 0.15f; f < 0.9f; f += 0.15f) {
     float x = from.x + (q.x - from.x) * f, z = from.z + (q.z - from.z) * f;
     float sight = from.y + 1.5f + (lo + 2.0f - from.y - 1.5f) * f;  // eye to the house's middle
@@ -5195,7 +5212,7 @@ std::vector<Scenery::Farm> planFarms(const Course& c, const Road& road, const Te
         break;
       }
       // Not through water, and (on a trail) never across the trail.
-      if (t.riverAt(v.x, v.z) > 0.05f || t.surfaceAt(v.x, v.z) < t.waterY + 0.3f) ok = false;
+      if (t.riverLandAt(v.x, v.z) > 0.05f || t.surfaceAt(v.x, v.z) < t.waterY + 0.3f) ok = false;
       if (trail && t.roadDistAt(v.x, v.z) < hw + 8) ok = false;
       if (!trail && d < len - 12 && t.roadDistAt(v.x, v.z) < hw + 4) ok = false;  // (another leg of the road)
       if (townDist(towns, v.x, v.z) < 6) ok = false;  // (nor through a town's wall)
@@ -5499,7 +5516,7 @@ void stoneWalls(const Course& c, const Road& road, const Terrain& t, const Biome
   auto allowed = [&](float x, float z) {
     if (!t.inside(x, z, 8)) return false;
     const float y = t.surfaceAt(x, z);
-    if (y < t.waterY + 1.0f || t.riverAt(x, z) > 0.05f) return false;
+    if (y < t.waterY + 1.0f || t.riverLandAt(x, z) > 0.05f) return false;
     // By the hillside's slope over 20 m, not the ground's under the wall:
     // a wall crosses a gully, down one side and up the other. (By the
     // point's own slope, the worn hillsides' gully sides (erosion.h)
@@ -5522,7 +5539,7 @@ void stoneWalls(const Course& c, const Road& road, const Terrain& t, const Biome
     const float rd = trailDist(x, z);
     if (rd < hw + 1.7f) return WallCut::Gate;
     if (gLine.onLane(x, z, 1.5f)) return WallCut::Gap;
-    if (t.riverAt(x, z) > 0.02f || t.channelAt(x, z) > 0.15f || t.surfaceAt(x, z) < t.waterY + 0.6f) return WallCut::Gap;
+    if (t.riverLandAt(x, z) > 0.02f || t.channelAt(x, z) > 0.15f || t.surfaceAt(x, z) < t.waterY + 0.6f) return WallCut::Gap;
     if (rd < 80) {
       const float s = t.roadSAt(x, z);
       if (F.bridgeAt(s, 12) || F.weight(Setting::Village, s) > 0) return WallCut::Gap;
@@ -8880,6 +8897,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       for (int side : {-1, 1}) {
         const float r = hash01(int(i), side + 2, int(ri) * 7 + 5), r2 = hash01(int(i), side + 5, int(ri) * 7 + 6);
         if (r2 < 0.25f) continue;  // gaps: a beach, a fisherman's path
+        // (Where the bank lies open to the trail, only a few on that side.)
+        const bool trails = float(side) * rv.trailSide > 0;
+        if (trails && !rv.open.empty() && hash01(int(i), side + 8, int(ri) * 7 + 7) < 0.85f * rv.open[i]) continue;
         const bool tree = r < 0.3f;
         float off = rv.half + (tree ? 1.5f + 2.5f * r2 : 0.6f + rv.bank * 0.45f * r2);
         Vector3 q = Vector3Add(a, Vector3Scale(across, float(side) * off));

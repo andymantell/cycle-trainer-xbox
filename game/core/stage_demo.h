@@ -106,6 +106,7 @@ struct DemoOptions {
   float leafReach = 0;     // how far the leaves in clumps go, metres (gTreeSpray; 0: kTreeSpray): --leaf-reach N
   bool leafEdges = true;   // leaf cards seen edge on fade out (gLeafEdgeFade): --leaf-edges off (--leaves cards too)
   bool realWater = true;  // the sea and lakes as real water (lighting.h gRealWater): --water old, as before
+  bool rivers = true;   // the wide rivers' new banks, beds and water (landform.h gRivers): --rivers old, as before (builds the stage again)
   bool oneWind = true;    // one wind moves the trees, grass, water, leaves, rain and sound (wind.h): --wind old, as before
   bool streams = true;  // streams worked out, and the stones they break on (stream_sim.h gStreams): --streams old, as before (builds the stage again)
   bool waterChop = true;  // lakes and the sea ruffled by wind waves (lighting.h gWaterChop): --water-chop off, as before
@@ -246,10 +247,14 @@ class StageDemo {
   void place(const DemoOptions& o);
   // "streams 8572 vertices, 2.1 ms on their own thread": for the probe's log.
   std::string streamsLine() {
-    char b[128];
-    std::snprintf(b, sizeof b, "streams %d vertices, %.1f ms on their own thread, new water in %.0f%% of the frames up to now", int(streams_.surface().verts.size()), double(streams_.runMs()),
-                  double(100 * streams_.freshShare()));
-    return b;
+    std::string all;
+    for (StreamWater* w : {&streams_, &rivers_}) {
+      char b[160];
+      std::snprintf(b, sizeof b, "%s %d vertices, %.1f ms on their own thread, new water in %.0f%% of the frames up to now", w == &rivers_ ? "; rivers" : "streams",
+                    int(w->surface().verts.size()), double(w->runMs()), double(100 * w->freshShare()));
+      all += b;
+    }
+    return all;
   }
   // A shot list's clip: the ride as it is now kept, so the next line's
   // place() starts the same ride again (speed, effort, clock), frame for
@@ -388,6 +393,7 @@ class StageDemo {
   RutTrail ruts_;
   Particles particles_;
   StreamWater streams_;  // (after stage_: stopped before the stage goes)
+  StreamWater rivers_{true};
   void flowStreams(float dt);
   Fauna fauna_;
   Companion companion_;
