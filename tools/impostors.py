@@ -2,7 +2,7 @@
 """Impostors: pictures of each tree to stand in for it far off.
 
 Each textured tree in game/assets/models (a plant atlas, at least
-MIN_HEIGHT tall, not a "_far" twin) is drawn, without light, from AZIMUTHS
+MIN_HEIGHT tall, not a "_mid" or "_far" twin nor a trunk's bole) is drawn, without light, from AZIMUTHS
 bearings round it at each of ELEVATIONS heights above it, into a frame of
 FRAME x FRAME pixels (supersampled SS x SS). Each frame holds:
 
@@ -54,7 +54,12 @@ SS = 3
 MIN_HEIGHT = 2.0
 # Atlases that are not plants: the rider, the bike, the houses' walls and roofs.
 NOT_PLANTS = {"rider", "bike", "rider2", "bike2", "chalet", "adobe", "cabin", "cottage", "cottage_spring", "cottage_white", "croft", "fjordhouse_0", "fjordhouse_1", "fjordhouse_2", "farmhouse", "mas_0", "mas_1", "minka_0", "minka_1", "villa", "dunehouse", "seaside", "shrine", "longhouse", "rondavel", "masonry", "timber", "cornish"}
+# Nor are these (animals, buildings, the trail's furniture): scenery.cpp asks for a picture only of what sways.
+NOT_TREES = {"safari", "camel", "deer", "reindeer", "sheep", "churches", "farmprops", "ruins", "trailprops", "torii", "lapgear"}
 ATLAS_SIZE = 1024
+# The Xbox gives a mipmapped texture array the memory of the next power of two of layers: at 533 (every "_mid" twin,
+# bole and giraffe had one) the two arrays took 1.4 GB, 700 MB more than at 503.
+MOST = 256
 
 
 def srgb_to_linear(c):
@@ -469,13 +474,13 @@ def levels(albedo, normal):
 def tree_models(atlases):
     out = []
     for f in sorted(os.listdir(MODELS)):
-        if not f.endswith(".glb") or f.endswith("_far.glb"):
+        if not f.endswith(".glb") or f.endswith(("_far.glb", "_mid.glb")) or "bole_" in f or f.startswith("mam_"):
             continue
         name = f[:-4]
         js, bin_ = read_glb(os.path.join(MODELS, f))
         mats = [m.get("name", "") for m in js.get("materials", [])]
         plants = [m[6:] for m in mats if m.startswith("plant:")]
-        if not plants or any(p in NOT_PLANTS or p not in atlases for p in plants):
+        if not plants or any(p in NOT_PLANTS or p in NOT_TREES or p not in atlases for p in plants):
             continue
         ys = []
         for m in js["meshes"]:
@@ -484,7 +489,11 @@ def tree_models(atlases):
                 ys += [a["min"][1], a["max"][1]]
         if max(ys) - min(ys) < MIN_HEIGHT:
             continue
+        if plants == ["roadside"] and not name.startswith("cordyline_"):  # (the signs and stalls share the palms' atlas)
+            continue
         out.append(name)
+    if len(out) > MOST:
+        sys.exit(f"impostors: {len(out)} trees, and past {MOST} the Xbox holds twice the memory (tools/impostors.py MOST): leave some out")
     return out
 
 
