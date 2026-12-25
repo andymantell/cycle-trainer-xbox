@@ -1,4 +1,4 @@
-# build_boles.py - the lower trunks of the woods' oaks, beeches, hornbeams and maples, and of the other stages' conifers, as bark that is
+# build_boles.py - the lower trunks of the woods' oaks, beeches, hornbeams and maples, and of the other stages' trees, as bark that is
 # really there: furrows and ridges, roots that
 # spread into the ground, burrs and the scars of lost limbs, in some 120,000 triangles each, in patches at every level
 # of detail (game/core/patches.h), so that near by all of it is drawn and further off only what shows.
@@ -31,12 +31,15 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import build_alpine_trees as bat  # noqa: E402
+import build_canyon_trees as bct  # noqa: E402
 import build_deadwood as dw  # noqa: E402
 import build_dunes_trees as bdt  # noqa: E402
 import build_fjord_trees as bft  # noqa: E402
+import build_med_trees as bmt  # noqa: E402
 import build_oak as bo  # noqa: E402
 import build_rotorua_trees as brt  # noqa: E402
 import build_sakura_trees as bst  # noqa: E402
+import build_savanna_trees as bvt  # noqa: E402
 import build_utah as bu  # noqa: E402
 import build_woodtrees as bw  # noqa: E402
 
@@ -89,6 +92,30 @@ TREES = {
                       flutes=((0.02, 0.05), (0.3, 0.5)), burrs=((1, 4), (0.04, 0.11), (0.1, 0.2)), scars=((2, 5), (0.06, 0.11), 0.035), lumps=(0.05, 0.025)),
     "corsican": dict(scan="pine_bark", of=bdt, strip=bft.PINE_PLATE, wraps=1, relief=0.04, roots=((5, 8), (0.1, 0.28), (0.16, 0.28), (0.12, 0.32)),
                      flutes=((0.01, 0.03), (0.3, 0.5)), burrs=((0, 2), (0.03, 0.07), (0.08, 0.16)), scars=((2, 5), (0.05, 0.09), 0.03), lumps=(0.03, 0.02)),
+    # The short trunks of the warm and dry stages, whose limbs part low.
+    # Olive: an old one's trunk is a bundle of twisting cords with hollows between, on a broad knuckled foot. ("twist": how
+    # far its bark and flutes turn, radians a metre; "fit": roots, flutes and
+    # knobs as big as the stem is stout, for these come in all sizes.)
+    "olivetree": dict(scan="bark_willow_02", of=bmt, fit=True, relief=0.036, twist=-1.3, roots=((6, 10), (0.12, 0.34), (0.16, 0.3), (0.12, 0.4)),
+                      flutes=((0.05, 0.13), (0.16, 0.32)), burrs=((3, 6), (0.04, 0.1), (0.1, 0.2)), scars=((2, 4), (0.07, 0.13), 0.045), lumps=(0.12, 0.05)),
+    # Cypress: thin stringy bark on a fluted pole.
+    "ccypress": dict(scan="japanese_cedar_bark", of=bmt, fit=True, relief=0.025, ends=(12, 90), roots=((6, 9), (0.1, 0.26), (0.15, 0.27), (0.15, 0.5)),
+                     flutes=((0.02, 0.06), (0.18, 0.34)), burrs=((0, 2), (0.03, 0.07), (0.08, 0.16)), scars=((1, 3), (0.05, 0.09), 0.02), lumps=(0.04, 0.015)),
+    # Stone pine: big flat plates between deep cracks.
+    "umbrella": dict(scan="pine_bark", of=bmt, fit=True, wraps=1, relief=0.05, roots=((5, 8), (0.1, 0.3), (0.16, 0.28), (0.12, 0.34)),
+                     flutes=((0.01, 0.035), (0.3, 0.5)), burrs=((0, 2), (0.04, 0.09), (0.1, 0.2)), scars=((3, 6), (0.07, 0.12), 0.04), lumps=(0.04, 0.02)),
+    # Yoshino cherry: smooth banded bark over a stout swollen trunk, with burrs where it was pruned.
+    "yoshino": dict(scan="sakura_bark", of=bst, fit=True, relief=0.016, roots=((6, 9), (0.18, 0.48), (0.15, 0.28), (0.12, 0.4)),
+                    flutes=((0.03, 0.08), (0.22, 0.42)), burrs=((3, 7), (0.05, 0.13), (0.1, 0.22)), scars=((2, 5), (0.08, 0.15), 0.05), lumps=(0.07, 0.035)),
+    # Umbrella thorn: a hard fissured trunk, ribbed below its limbs.
+    "tortilis": dict(scan="bark_willow_02", of=bvt, fit=True, relief=0.045, twist=0.25, roots=((5, 8), (0.1, 0.3), (0.16, 0.28), (0.1, 0.34)),
+                     flutes=((0.03, 0.08), (0.2, 0.36)), burrs=((1, 4), (0.04, 0.1), (0.1, 0.18)), scars=((1, 4), (0.06, 0.11), 0.04), lumps=(0.07, 0.035)),
+    # Utah juniper: shredding strips on a twisted trunk, half of it dead wood's hollows.
+    "osteo": dict(scan="chinese_cedar_bark", of=bct, fit=True, relief=0.06, twist=-1.5, roots=((5, 9), (0.1, 0.32), (0.15, 0.28), (0.12, 0.4)),
+                  flutes=((0.04, 0.11), (0.16, 0.3)), burrs=((1, 4), (0.04, 0.09), (0.09, 0.18)), scars=((1, 4), (0.06, 0.11), 0.035), lumps=(0.06, 0.02)),
+    # Pinyon: small rough scales on a crooked stem.
+    "edulis": dict(scan="pine_bark", of=bct, fit=True, relief=0.035, roots=((5, 8), (0.1, 0.28), (0.16, 0.28), (0.1, 0.32)),
+                   flutes=((0.02, 0.05), (0.25, 0.45)), burrs=((0, 3), (0.03, 0.07), (0.08, 0.16)), scars=((2, 5), (0.05, 0.1), 0.035), lumps=(0.06, 0.03)),
 }
 for _tree, _kind in TREES.items():
     if "of" in _kind:
@@ -137,9 +164,17 @@ class Bole:
         """One stem: P with "out", how far out it stands (stems() below); or stem `stem` of a finished tree's skeleton."""
         rng = np.random.default_rng(P["seed"] + 77 + stem)
         self.wraps, tall = kind.get("wraps", WRAPS), kind.get("top", TOP)
-        self.cols, self.rows, self.relief, self.lumps, self.rim = cols, rows, kind["relief"], kind["lumps"], kind["scars"][2]
         sk = sk or bo.grow(P)
         trunk = sk[stem]["secs"]
+        self.knuckle = 1  # (how tall a short trunk's closed end is)
+        if kind.get("fit"):
+            self.knuckle = min(1, max(0.35, float(trunk[-1][2]) / 0.3))
+            k = min(1, max(0.35, float(trunk[0][2]) / 0.4))
+            size = lambda q: tuple(k * x for x in q)
+            many, far, wide, high = kind["roots"]
+            kind = dict(kind, roots=(many, size(far), wide, high), flutes=(size(kind["flutes"][0]), kind["flutes"][1]), burrs=(kind["burrs"][0], *map(size, kind["burrs"][1:])),
+                        scars=(kind["scars"][0], size(kind["scars"][1]), k * kind["scars"][2]), lumps=size(kind["lumps"]))
+        self.cols, self.rows, self.relief, self.lumps, self.rim = cols, rows, kind["relief"], kind["lumps"], kind["scars"][2]
         self.at, self.r = np.array([s[0] for s in trunk]) + np.array(P.get("out", (0, 0, 0))), np.array([s[2] for s in trunk])
         self.flare, self.ribs = P["flare"], P.get("flute", 0)
         self.relief *= min(1, float(self.r[0]) / 0.33)  # (a thin stem's bark is thinner)
@@ -149,19 +184,20 @@ class Bole:
         self.roots = list(zip(turnings(rng, n), rng.uniform(*far, n), rng.uniform(*wide, n), rng.uniform(*high, n), rng.uniform(-0.5, 0.5, n)))
         # The flutes that carry on up from them.
         far, wide = kind["flutes"]
-        self.flutes = list(zip(turnings(rng, 5), rng.uniform(*far, 5), rng.uniform(*wide, 5), rng.uniform(-0.12, 0.12, 5)))
+        self.flutes = list(zip(turnings(rng, 5), rng.uniform(*far, 5), rng.uniform(*wide, 5), kind.get("twist", 0) + rng.uniform(-0.12, 0.12, 5)))
         # Burrs: (direction, height, how far out, how wide), and a lost limb's scar, healed round its rim.
         many, far, wide = kind["burrs"]
-        self.burrs = [(rng.uniform(0, 2 * np.pi), rng.uniform(0.9, 3.4), rng.uniform(*far), rng.uniform(*wide)) for _ in range(int(rng.integers(*many)))]
+        span = lambda lo, hi: (min(lo, 0.25 * self.at[-1, 1]), min(hi, 0.95 * self.at[-1, 1])) if "of" in kind else (lo, hi)  # (on what trunk there is)
+        self.burrs = [(rng.uniform(0, 2 * np.pi), rng.uniform(*span(0.9, 3.4)), rng.uniform(*far), rng.uniform(*wide)) for _ in range(int(rng.integers(*many)))]
         many, wide, _ = kind["scars"]
-        self.scars = [(rng.uniform(0, 2 * np.pi), rng.uniform(1.5, 3.0), rng.uniform(*wide)) for _ in range(int(rng.integers(*many)))]
+        self.scars = [(rng.uniform(0, 2 * np.pi), rng.uniform(*span(1.5, 3.0)), rng.uniform(*wide)) for _ in range(int(rng.integers(*many)))]
         self.limbs = [(b["secs"][0][0] + np.array(P.get("out", (0, 0, 0))), b["secs"][1][0] - b["secs"][0][0], b["secs"][0][2]) for b in sk
                       if b["level"] == 1 and b["parent"] == stem and b["secs"][0][0][1] < tall + 1]
-        self.seed = P["seed"] + stem
+        self.seed, self.twist = P["seed"] + stem, kind.get("twist", 0)
         # A trunk that ends low, where its great limbs part: the bole closes over its end, as a knuckle they come out of.
         self.end = float(self.at[-1, 1])
         self.head = self.end < 5.2
-        self.top = self.end + 0.4 if self.head else min(tall, self.end - 0.05)
+        self.top = self.end + 0.4 * self.knuckle if self.head else min(tall, self.end - 0.05)
         if "strip" in kind and P.get("plate"):  # a pine's plates end where its trunk turns orange (build_fjord_trees.py bark), in tongues
             y0, ys = P["plate"] * float(max(b["secs"][-1][0][1] for b in sk if b["level"] == 0)), self.at[:, 1]
             self.head, self.top = False, min(self.top, 0.5 + max([float(b) for a, b in zip(ys, ys[1:]) if 0.5 * (a + b) < y0] or [1.2]))
@@ -202,8 +238,9 @@ class Bole:
             off = np.linalg.norm(w - along[..., None] * d, axis=-1)
             out = out + 0.5 * lr * np.exp(-((off / (1.25 * lr)) ** 2)) * (along > 0)
         if self.head:
-            out = np.maximum(out, 0.008) + (0.02 + 0.24 * rough(q * 4.1, self.seed + 5)) * r * np.exp(-(((y - self.end + 0.1) / 0.55) ** 2))
-            cap = np.sqrt(np.clip(1 - (np.maximum(y - self.end + 0.2, 0) / 0.6) ** 2, 0, 1))
+            k = self.knuckle
+            out = np.maximum(out, 0.008) + (0.02 + 0.24 * rough(q * 4.1, self.seed + 5)) * r * np.exp(-(((y - self.end + 0.1 * k) / (0.55 * k)) ** 2))
+            cap = np.sqrt(np.clip(1 - (np.maximum(y - self.end + 0.2 * k, 0) / (0.6 * k)) ** 2, 0, 1))
             out = (r + out) * cap - r
         else:
             thin = np.clip((self.top - 0.5 - y) / 1.7, 0, 1)
@@ -244,7 +281,8 @@ class Bole:
                 continue
             for w in range(self.wraps):
                 j, i = np.meshgrid(np.arange(per + 1), np.arange(lo, hi + 1))
-                a, y = 2 * np.pi * ((w * per + j) % self.cols) / self.cols, ys[i]  # (round again to the very same points)
+                y = ys[i]
+                a = 2 * np.pi * ((w * per + j) % self.cols) / self.cols + self.twist * y  # (round again to the very same points)
                 p = self.shape(a, y)
                 e = 0.004
                 da = self.shape(a + e, y) - self.shape(a - e, y)
@@ -326,7 +364,10 @@ def main():
                 levels = np.fromfile(cut, "<u4")
                 for suffix in ("", "_mid", "_far"):
                     m, levels = int(levels[0]), levels[1:]
-                    dw.glb(f"{tree}{season}bole_{k}{suffix}", kind.get("atlas", tree + season), tint, v, n, t - np.array([0, 1], np.float32), levels[:m].reshape(-1, 3))
+                    g = levels[:m].reshape(-1, 3)
+                    q = v[g].astype(np.float32)
+                    g = g[np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1) > 1e-9]  # (a knuckle's top row is one point)
+                    dw.glb(f"{tree}{season}bole_{k}{suffix}", kind.get("atlas", tree + season), tint, v, n, t - np.array([0, 1], np.float32), g)
                     levels = levels[m:]
                     print("  %s%s%s: %d triangles" % (name, season, suffix, m // 3))
 

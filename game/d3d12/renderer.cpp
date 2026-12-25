@@ -219,12 +219,12 @@ uint16_t toHalf(float f) {
 // (e7cf9df; the build server's WARP doesn't mind). Pack them (twoHalves).
 constexpr int kPostK = 40;
 uint32_t twoHalves(float a, float b) { return uint32_t(toHalf(a)) | uint32_t(toHalf(b)) << 16; }
-constexpr int kBarkSlots = 96;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
+constexpr int kBarkSlots = 128;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
 static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark strips than the frame holds");
 // (Up to 240 plant atlases: a vertex's material is a byte, the atlases
 // from kPlantMaterial (8) up to under kImpostorMaterial (250).)
 static_assert(kPlantLayers <= 240, "16 bits of bark index per plant atlas (barkIndex)");
-constexpr UINT kCbSlot = 5632;     // per pass, 256-byte aligned (the frame constants are about 5 KB, a quarter of it the bark strips)
+constexpr UINT kCbSlot = 6656;     // per pass, 256-byte aligned (the frame constants are about 6 KB, more than half of it the bark strips)
 constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
 constexpr int kCanopySlot = kCascades + 2;
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
