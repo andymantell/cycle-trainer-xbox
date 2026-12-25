@@ -4,13 +4,16 @@
 #ifndef GRASS_HLSLI
 #define GRASS_HLSLI
 
-static const float2 kWindDir = float2(0.8, 0.6);
+static const float2 kWindDir = float2(0.8, 0.6);  // (with --wind old; else windNow.xy)
 
 // The gusts: 0..1 at a point on the land at time t. Fronts tens of metres
 // apart rolling down the wind at about its speed, their lines wandering,
 // and a shorter, quicker ripple over them: what shows on a hay field or a
 // hillside of long grass as waves of lighter colour running across it.
-float grassGust(float2 xz, float t) {
+// (The one wind's, where it is on: the gusts that move the trees, less
+// where the land or the woods shelter it. lee: wind.hlsli windShelter there.)
+float grassGust(float2 xz, float t, float2 lee) {
+  [branch] if (oneWind()) return saturate(windGust(xz, t) * lee.y * smoothstep(0.0, 4.0, windNow.z));
   float a = dot(xz, kWindDir), b = dot(xz, float2(-kWindDir.y, kWindDir.x));
   float g = sin(a * 0.085 - t * 1.1 + 1.7 * sin(b * 0.05 + t * 0.13));
   float h = sin(a * 0.23 - t * 2.3 + 1.3 * sin(b * 0.11 - t * 0.31) + 2.0);
@@ -26,8 +29,8 @@ float swardDensity(float d) {
 }
 
 // The share of the finer leaves close by that stand at this distance
-// (core/grass.h fineShare: kFineFull 5, the last of kFineEnds 16).
-float fineDensity(float d) { return saturate((16.0 - d) / 11.0); }
+// (core/grass.h fineShare: kFineFull 5, the last of kFineEnds 20).
+float fineDensity(float d) { return saturate((20.0 - d) / 15.0); }
 
 struct GrassOut {
   float4 pos : SV_Position;

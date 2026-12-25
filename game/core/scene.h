@@ -3,8 +3,11 @@
 // the game hands it meshes through a SceneSink. stage_draw.cpp is the game's
 // side; d3d12/renderer.cpp is the renderer's.
 #pragma once
+#include <cstdint>
+
 #include "light.h"
 #include "rl.h"
+#include "wind.h"
 
 enum class Pass { Shadow, Scene };
 
@@ -14,7 +17,10 @@ enum class Pass { Shadow, Scene };
 struct PoseMix {
   int pose[4] = {0, 0, 0, 0};
   float w[4] = {1, 0, 0, 0};
-  static PoseMix between(int a, int b, float t) { return {{a, b, a, a}, {1 - t, t, 0, 0}}; }
+  // Not 0: soft ground the wheel presses from pose[0] to pose[1], vertex by
+  // vertex (rut.h, RutTrail::wheelCode), and w isn't read.
+  uint32_t wheel = 0;
+  static PoseMix between(int a, int b, float t) { return {{a, b, a, a}, {1 - t, t, 0, 0}, 0}; }
 };
 
 // Where the renderer takes what is drawn. The flags last until changed,
@@ -56,6 +62,13 @@ class SceneSink {
   // Incidental detail (detail.h): `model` drawn once per instance in
   // instances[first, first + count). Both passes. Ignored where unsupported.
   virtual void drawDetail(const Mesh& model, const Mesh& instances, int first, int count) { (void)model, (void)instances, (void)first, (void)count; }
+  // A model in patches (patches.h) drawn so, each instance's every patch only
+  // as fine as shows; at: where each of the `count` stands, and in w its size.
+  // Only where takesPatches() says so; elsewhere draw its whole models.
+  virtual bool takesPatches() const { return false; }
+  virtual void drawPatches(const Mesh& model, const Mesh& instances, int first, int count, const Vector4* at) {
+    (void)model, (void)instances, (void)first, (void)count, (void)at;
+  }
   // Around instanced draws that go through the depth pre-pass too (the
   // trees: their stacked leaf cards). The small things on the ground don't:
   // drawing them twice cost more than the overdraw it saved.
@@ -98,6 +111,8 @@ struct FrameView {
   Light light;
   Lens lens;
   float time = 0;
+  WindNow wind;                      // the one wind (wind.h), and where on the stage it gets to (null: everywhere)
+  const WindMap* windMap = nullptr;
   Vector4 horizon{0, 0, 1e9f, 2e9f};        // xy: centre (x, z); z, w: haze from, haze full
   // Where the bike is and has just been (RiderWake::put): xyz on the
   // ground, w how strongly it still pushes the plants aside (0: none).
@@ -112,6 +127,10 @@ struct FrameView {
   // owned by the game for the frame.
   const ParticleInstance* particles = nullptr;
   int particleCount = 0;
+  // The streams near the rider as worked out (stream_sim.h), drawn in the
+  // water's pass in place of the land's own there; null: none. The game's
+  // for the frame, as the particles are.
+  const struct StreamSurface* streams = nullptr;
 };
 
 // raylib's BeginMode3D/rlSetClipPlanes maths, for whoever needs a camera's

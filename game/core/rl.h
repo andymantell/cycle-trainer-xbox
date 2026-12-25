@@ -75,6 +75,8 @@ struct Mesh {
   bool materialBytes = true;
 };
 
+struct PatchModel;  // patches.h
+
 // What the renderer does with meshes. upload() returns a nonzero handle.
 struct MeshBackend {
   unsigned int (*upload)(const Mesh& mesh) = nullptr;
@@ -90,7 +92,13 @@ struct MeshBackend {
   // threads of their own); with wait, waits for it. Or nullptr (always in).
   bool (*settle)(bool wait) = nullptr;
   // A set of poses (UploadMorph).
-  unsigned int (*uploadMorph)(const Mesh* frames, int count) = nullptr;
+  unsigned int (*uploadMorph)(const Mesh* frames, int count, const uint32_t* corner, int corners) = nullptr;
+  // A model in patches (UploadPatches).
+  unsigned int (*uploadPatches)(const Mesh& vertices, const PatchModel& model) = nullptr;
+  // The photo materials (layers of core/material.h's library) the stage about
+  // to go up lays its ground with (WantGround): read in with it, by settle().
+  // Or nullptr (all of them always in).
+  void (*ground)(const int* layers, int count) = nullptr;
 };
 // Installs the renderer's backend (nullptr: back to the headless one).
 void setMeshBackend(const MeshBackend* backend);
@@ -109,12 +117,23 @@ void UploadMesh(Mesh* mesh, bool dynamic);
 // the GPU: every pose's vertices, one set of indices. Drawn as a mix
 // of them (SceneSink::drawMorph), not by draw(). The mesh returned has no
 // CPU arrays, and its counts are one pose's; gpu 0 if they don't match.
-Mesh UploadMorph(const Mesh* frames, int count);
+// corner (or nullptr: every three vertices a triangle, twins welded): the
+// triangles' corners, `corners` of them, for vertices kept as given (a mesh
+// laid while the game is drawn: no time spent welding, and its room from the
+// renderer's arena, as ReserveMesh's).
+Mesh UploadMorph(const Mesh* frames, int count, const uint32_t* corner = nullptr, int corners = 0);
+// A model in patches (patches.h): its vertices, and the model whose indices
+// and patches go with them, which must stay. Drawn by SceneSink::drawPatches,
+// not by draw(). The mesh returned has no CPU arrays; gpu 0 where the
+// renderer can't.
+Mesh UploadPatches(const Mesh& vertices, const PatchModel& model);
 // Frees the GPU copy (if any) and the CPU arrays.
 void UnloadMesh(Mesh mesh);
 // Whether what the meshes sent so far need before they draw is in (MeshBackend::settle);
 // with wait (the default), waits for it.
 bool SettleMeshes(bool wait = true);
+// The ground photos the stage about to be uploaded uses (groundLayers), in once SettleMeshes says so.
+void WantGround(const int* layers, int count);
 // A mesh that grows where it is on the GPU, for what is laid a little at a
 // time while the game is drawn (the tyre tracks): room for `capacity`
 // vertices, none yet (mesh->vertexCount 0). Frames already sent on still

@@ -9,13 +9,16 @@ unsigned int headlessUpload(const Mesh&) { return nextHeadless++; }
 void headlessUnload(unsigned int) {}
 unsigned int headlessReserve(int) { return nextHeadless++; }
 void headlessAppend(unsigned int, const Mesh&, int) {}
-unsigned int headlessMorph(const Mesh*, int) { return nextHeadless++; }
-const MeshBackend kHeadless{headlessUpload, headlessUnload, headlessReserve, headlessAppend, nullptr, nullptr, headlessMorph};
+unsigned int headlessMorph(const Mesh*, int, const uint32_t*, int) { return nextHeadless++; }
+const MeshBackend kHeadless{headlessUpload, headlessUnload, headlessReserve, headlessAppend, nullptr, nullptr, headlessMorph, nullptr};
 const MeshBackend* backend = &kHeadless;
 }  // namespace
 
 void setMeshBackend(const MeshBackend* b) { backend = b ? b : &kHeadless; }
 bool SettleMeshes(bool wait) { return backend->settle ? backend->settle(wait) : true; }
+void WantGround(const int* layers, int count) {
+  if (backend->ground) backend->ground(layers, count);
+}
 
 void FreeUnloadedMeshes() {
   if (backend->flush) backend->flush();
@@ -36,16 +39,27 @@ void UploadMesh(Mesh* mesh, bool) {
   }
 }
 
-Mesh UploadMorph(const Mesh* frames, int count) {
+Mesh UploadMorph(const Mesh* frames, int count, const uint32_t* corner, int corners) {
   Mesh m{};
   if (!frames || count <= 0 || frames[0].vertexCount <= 0 || !backend->uploadMorph) return m;
   for (int i = 1; i < count; i++)
     if (frames[i].vertexCount != frames[0].vertexCount) return m;
-  m.gpu = backend->uploadMorph(frames, count);
+  m.gpu = backend->uploadMorph(frames, count, corner, corners);
   if (!m.gpu) return m;
-  m.vertexCount = frames[0].vertexCount, m.triangleCount = frames[0].triangleCount;
+  m.vertexCount = frames[0].vertexCount, m.triangleCount = corner ? corners / 3 : frames[0].triangleCount;
   tUploads.count++;
   tUploads.verts += m.vertexCount * count;
+  return m;
+}
+
+Mesh UploadPatches(const Mesh& vertices, const PatchModel& model) {
+  Mesh m{};
+  if (vertices.vertexCount <= 0 || !backend->uploadPatches) return m;
+  m.gpu = backend->uploadPatches(vertices, model);
+  if (!m.gpu) return m;
+  m.vertexCount = vertices.vertexCount;
+  tUploads.count++;
+  tUploads.verts += m.vertexCount;
   return m;
 }
 

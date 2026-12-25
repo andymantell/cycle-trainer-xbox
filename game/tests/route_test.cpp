@@ -158,8 +158,8 @@ void checkStage(const Route& r, int index, const char* probeId) {
     const float y = c.place->lakeY - c.place->trailHeight(c.placeFrom);
     int sheet = 0, dry = 0;
     for (const Vector3& p : t.waterSoup().pos) sheet += std::fabs(p.y - y) < 0.01f;
-    const HeightGrid& g = c.place->lake;
-    for (size_t i = 0; i < g.h.size(); i++) dry += g.h[i] > 0.5f && c.place->nearLand.h[i] > c.place->lakeY;
+    const HeightGrid& g = c.place->land->lake;
+    for (size_t i = 0; i < g.h.size(); i++) dry += g.h[i] > 0.5f && c.place->land->nearLand.h[i] > c.place->lakeY;
     CHECK(sheet > 100 && dry == 0, "%s: its lake has %d corners of water and %d dry samples in it", w, sheet, dry);
   }
 

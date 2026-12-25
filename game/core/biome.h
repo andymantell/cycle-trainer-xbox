@@ -77,6 +77,8 @@ struct Biome {
 };
 
 const Biome& biome(BiomeId id);
+// The ground of a course's stage: its biome's, or a real place's own.
+GroundLook courseGround(const Course& c);
 const char* biomeKey(BiomeId id);
 bool biomeFromKey(const std::string& key, BiomeId* out);
 

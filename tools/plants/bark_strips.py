@@ -190,6 +190,10 @@ STRIPS = [
     ("thorn", bo.BARK, "bark_willow_02", 4.0, 2 * math.pi * 0.36),
 ]
 
+# Atlases whose trees stand in boles of modelled bark (build_boles.py): a second strip for those, an atlas higher, the
+# whole scan to its height, with no relief of the shader's (the furrows are in the mesh).
+BOLES = {"oak"}
+
 # Drawn in grey (the scan's luminance, coloured by the strip's mean): the stand-in scans, whose own
 # hue (brown) is far from the painted bark's (grey), so a per-channel scale would blow up their blue.
 GREY = {"bark_beech", "bark_hornbeam"}  # (and any strip whose scale's channels differ by more than GREY_SPREAD)
@@ -246,6 +250,8 @@ def main():
         if grey:
             k = strip / max(scan_lum, 1e-4)
         rows_out.append((atlas, [x0 / size, y0 / size, x1 / size, y1 / size], layer, -rows / H if grey else rows / H, DEPTH[layer], k, wraps))
+        if atlas in BOLES:
+            rows_out.append((atlas, [x0 / size, y0 / size - 1, x1 / size, y1 / size - 1], layer, -1.0 if grey else 1.0, 0.0, k, 2))
         print(f"{atlas:9s} {layer:13s} rect {rect} rows {rows}/{H} k {np.round(k, 3)}")
     with open(OUT, "w") as f:
         f.write("// Made by tools/plants/bark_strips.py: don't edit by hand.\n")

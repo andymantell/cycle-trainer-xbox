@@ -2,6 +2,8 @@
 // time of day sets, and what the renderer reads. Plain data.
 #pragma once
 #include "camera.h"
+#include <vector>
+
 #include "rl.h"
 
 // What the land's photo materials are in a biome (biome.cpp's groundLook):
@@ -73,6 +75,9 @@ struct GroundLook {
   // 1 black with peat, as off a moor.
   float waterPeat = 0;
 };
+// The photos (layers of core/material.h's library) that ground is drawn with:
+// its slots', their patches', the woodland floor's and the boulders' cover.
+std::vector<int> groundLayers(const GroundLook& g);
 
 struct Light {
   Vector3 sunDir = {-0.55f, 0.62f, -0.56f};  // towards the sun: low, from the front left
@@ -95,6 +100,13 @@ struct Light {
   float mistDepth = 25;  // metres over which it thins by e above its floor
   float wet = 0;         // 0 dry .. 1 soaked: darker, glossier ground and puddles
   float rain = 0;        // 0 none .. 1 a downpour: falling rain, rings in the puddles
+  // Weather that arrives (weather.h Front): a band of rain cloud that comes
+  // over the land, passes and goes. cloud, wet and rain above are what it
+  // is where the rider is; outside the band the sky is frontClear.
+  float frontX = 0, frontZ = 0;  // the way it travels (unit, world x z)
+  float frontLead = 0;           // metres its leading edge is past the rider (below 0: still to come)
+  float frontDepth = 0;          // how deep the band is, metres; 0: no front
+  float frontClear = 0;          // the cloud outside it (as cloud)
   GroundLook ground;  // the land's scanned materials
 };
 

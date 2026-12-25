@@ -76,6 +76,15 @@ struct Scenery {
     float room = 0;  // a low trunk's height over the trail; the gap between a squeeze's boulders, metres
   };
   std::vector<Oddity> oddities;
+  // The stones that stand in a stream or at its edge (channelStones, a
+  // fall's pool), as set down: what its water runs round (stream_sim.h).
+  // reach: how far out the furthest of it is from its origin, at most.
+  struct Wading {
+    std::string name;
+    Matrix m;
+    float reach;
+  };
+  std::vector<Wading> wading;
   std::vector<Fall> falls;   // the waterfalls that come down by the road (rainforest)
   // Steam rising (volcano: the crater's plume, the fumaroles): drawn moving
   // in the water's pass by Terrain::addSteam. r is its width at the mouth,
@@ -236,4 +245,6 @@ std::vector<Scenery::Farm> planFarms(const Course& c, const Road& road, const Te
 extern std::atomic<bool> gLineup;
 // Natural placement (2026-12-17 review): trail-edge plants in stretches, ferns in patches. --placement old: as before.
 extern bool gNaturalPlace;
+// Fallen trunks and old stumps as they were scanned, in patches (tools/plants/build_deadwood.py). --deadwood old: the modelled ones.
+extern bool gDeadwood;
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim = true, float density = 1);

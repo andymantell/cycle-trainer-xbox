@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "geo_cull.h"
 #include "perf_report.h"
 
 // What a configuration draws with. The defaults are the baseline's.
@@ -37,6 +38,7 @@ struct ProbeSwitches {
   bool trees = true;            // the instanced trees (Scenery::treeLayer), every pass
   float detailNear = 0, detailLite = 0;  // > 0: the detail's levels change at these distances (detail.h)
   float treeShadowLevels = 0;   // > 0: the trees' shadow levels at this share of their distances (detail.h)
+  bool boles = true;            // the trees' boles of modelled bark (detail.h gBoles)
   bool boulders = true;         // the instanced boulders (detail.h gDetailBoulders), both passes
   bool rockMoss = true;         // their moss, lichen and soil in the shader (detail.h gRockMoss)
   float grassReach = 0;         // > 0: the blades reach this far (metres) instead of kGrassReach
@@ -45,9 +47,11 @@ struct ProbeSwitches {
   int nearShadowEvery = 2;      // the near maps' still world every Nth frame, the rider every frame (Renderer::shadowNearEvery)
   // Timing only (the picture is wrong): no cloud shadows, no mean-colour reads.
   bool cloudShadows = true, meanReads = true;
+  bool groundReadsEvery = false;  // the ground's photos read also where they add nothing (grass.h gGroundReadsEvery)
   bool rider = true;            // the rider and bike, and their shadow
   bool wake = true;             // the plants pushed aside by the bike (wake.h)
   bool tracks = true;           // the tyre tracks behind it
+  bool ruts = true;             // the snow it presses down (rut.h)
   bool particles = true;        // dust, spray, mud and leaves (particles.h)
   bool fauna = true;            // the wildlife (fauna.h)
   // The shadow maps' ways that can be turned back to how they were
@@ -80,6 +84,7 @@ struct ProbeSwitches {
   // probeNoRain, probeFairClouds), each off to time it: run the probe with
   // --weather <key> for a weather that has them.
   bool mist = true, wet = true, rain = true, cloud = true;
+  bool front = true;  // showers as a front with an edge, a rainbow (Renderer::probeNoFront; off: rain cloud all over)
   bool shafts = true;  // the light shafts (Renderer::lightShafts)
   bool reflections = true;  // reflections in water and puddles (Renderer::reflections)
   bool fog = true;  // the volumetric fog (Renderer::volumetricFog; off: the mist per pixel and the shafts, as before)
@@ -87,15 +92,24 @@ struct ProbeSwitches {
   bool riderLook = true;  // the rider and bike's cloth sheen, gloss and metal (Renderer::riderLook; off: all one plastic, as before)
   int gpuMarks = -1;      // Renderer::gpuMarks (-1: as the game was started)
   bool clouds = true;  // the volumetric clouds (Renderer::volumetricClouds; off: the old ones)
+  bool streams = true;    // the streams worked out (stream_sim.h); false: the land's own drawn there
   bool realWater = true;  // waves, soft mirrors and surf (lighting.h gRealWater)
+  bool oneWind = true;  // one wind for everything (wind.h)
   bool farCover = true;  // the far land's cover (lighting.h gFarCover)
   bool lodFade = true;     // levels of detail cross-fading (lighting.h gLodFade)
   int lodFadeParts = 31;   // which parts of it (lighting.h gLodFadeParts)
+  float patchError = 0;     // how far off the scan a boulder's patches may be, pixels (patches.h gPatchError); 0: as asked for
+  float meshError = 0;      // the same for the land, tiles, bike and rider (gMeshError)
+  int geoCull = kCullOn;          // what the GPU leaves undrawn (geo_cull.h gGeoCull), of what is asked for
   bool shadowSteady = true;  // shadows that hold still (lighting.h gShadowSteady)
   bool shadowFade = true;  // shadows further and fading (lighting.h gShadowFade)
   bool skyLight = true;   // the shade lit by the drawn sky (lighting.h gSkyLight)
   bool wetMirrors = true;  // wet ground mirrors what is round it (lighting.h gWetMirrors)
   bool leafLight = true;  // sunlight through the leaves (lighting.h gLeafLight)
+  bool leafSprays = true;  // the nearest trees' leaves in clumps (leaf_sprays.h gLeafSprays)
+  bool leafFlutter = true; // the clumps turn on their twigs in the wind (gLeafFlutter)
+  float leafReach = 0;     // how far the leaves in clumps go, metres (gTreeSpray; 0: as it is)
+  bool leafEdges = true;   // leaf cards seen edge on fade out (gLeafEdgeFade)
   bool forestFloor = true;  // the woodland floor (lighting.h gForestFloor)
   bool contact = false;  // contact shadows (lighting.h gContactShadows; off by default)
 };

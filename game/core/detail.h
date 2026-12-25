@@ -39,6 +39,13 @@ constexpr float kDetailNear = 5;  // 8 m and 22 m looked the same in Xbox stills
 constexpr float kDetailLite = 14;
 // A tree's (Scenery::treeLayer): its full model to kTreeNear, its mid twin to kTreeLite, its far twin past that.
 constexpr float kTreeNear = 40, kTreeLite = 130;
+// A tree's bole (build_boles.py): in patches to kBoleLite, a light twin to kBoleReach (by the square), past that the
+// plain trunk inside it, whose picture is the same.
+constexpr float kBoleNear = 14, kBoleLite = 36, kBoleReach = 48;
+// Within this the full model's leaf cards are laid out as their clumps (leaf_sprays.h): some three or four times
+// the triangles, for the trees the rider is among and those just ahead. (25 m took 0.05 to 0.4 ms more than 13 m on
+// the Xbox, 35 m no more than that. Ten times the triangles, drawn behind the camera too, took 9.5 to 17 ms.)
+constexpr float kTreeSpray = 25;
 // A house's (tools/buildings, those with "_mid" twins; drawn with the trees):
 // its full model to 45 m, its mid twin to 160, its far twin past that.
 constexpr float kHouseNear = 45, kHouseLite = 160;
@@ -67,6 +74,9 @@ extern bool gTreesNew;
 // The boulders (kinds with levels of their own: scenery.cpp rocksToDetail)
 // drawn or not, for an A/B (--boulders on|off; the probe's "no boulders").
 extern bool gDetailBoulders;
+// The boles round the trees near the way (tools/plants/build_boles.py: modelled bark, spreading roots) drawn or not, for
+// an A/B (--boles on|off; the probe's "trunks as before").
+extern bool gBoles;
 // The boulders' moss, lichen and soil in world_ps (--moss on|off; the probe's
 // "boulders without moss"): read by the renderer.
 extern bool gRockMoss;
@@ -74,6 +84,8 @@ extern bool gRockMoss;
 extern float gDetailReach;
 // The levels' distances (kDetailNear, kDetailLite), for an A/B (--detail-lod near,lite; the probe's configs).
 extern float gDetailNear, gDetailLite;
+// How far the leaves in clumps go (kTreeSpray): --leaf-reach N; the probe's configs.
+extern float gTreeSpray;
 // In the shadow maps, the levels of a kind with its own (the trees) at this
 // share of their distances (1: as in the scene).
 constexpr float kTreeShadowLevels = 0.4f;
@@ -98,6 +110,7 @@ struct DetailKind {
   bool sway = false;    // sways in the wind and is pushed by the bike (as a plant in the soup)
   bool shadow = false;  // casts a shadow (the near shadow maps)
   uint8_t material = 0; // a photo material for all of it (rock), else the part's own
+  bool bole = false;    // a tree's bole (gBoles)
   // Its own distances for the levels (0: gDetailNear, gDetailLite). (Not
   // "near" and "far": Windows headers define those as macros.) A
   // boulder is metres across and seen from far off: its full model holds
@@ -105,6 +118,8 @@ struct DetailKind {
   // model to a few dozen metres, its mid twin to a hundred or so.
   float levelNear = 0, levelLite = 0;
   Mesh mesh[3]{};       // full, "_mid", "_far" (a missing twin: the level before it again)
+  Mesh patches{};       // the model in patches (patches.h), if it has them: drawn instead of all but the last level where it can be
+  Mesh spray{};         // a tree's nearest level: the full model, its leaves in clumps (none: the full model from 0)
 };
 
 // A model's instances in one square: [first, first + count) in a block.
@@ -113,8 +128,10 @@ struct DetailRange {
   int block = 0;
   int first = 0, count = 0;
   float reach = 0;  // the furthest any of them is drawn
+  float wide = 0, low = 0, high = 0;  // how far they stand out from their origins, and their lowest and highest points
   // Where each small square's instances start, from first (the last: count).
   int sub[kDetailSubs * kDetailSubs + 1]{};
+  std::vector<Vector4> at;  // a model with patches': where each stands (its size in w), for the renderer to choose by
 };
 
 struct DetailChunk {

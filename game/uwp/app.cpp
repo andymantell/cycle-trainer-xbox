@@ -37,12 +37,16 @@
 #include "spike.h"
 #include "ftms.h"
 #include "game.h"
+#include "geo_cull.h"
 #include "http.h"
 #include "input.h"
 #include "grass.h"
+#include "detail.h"
+#include "leaf_sprays.h"
 #include "lighting.h"
 #include "load_log.h"
 #include "meshes.h"
+#include "patches.h"
 #include "stage_draw.h"
 #include "title_card.h"
 
@@ -388,6 +392,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           if (!renderer.setQuality(gfx.shadowMap, dynScale, gfx.msaa, &err)) log("quality: " + err);
         }
         fpsWanted = la.fps;
+        renderer.moveMeshesIn = la.meshesMove;
         renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
         if (rideScreen) game.beginBackdrop();  // (before its other pages, which are over it too)
         if (la.screen != "menu" && !game.openPage(la.screen)) {  // (places, routes and riders: the menu's other pages)
@@ -521,6 +526,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         // report is saved and sent, and the quality put back.
         GpuProbe& probe = game.world().probe;
         probe.frame(ps);
+        renderer.patchesFirst = probe.on() || shots.on();
         if (probe.on() && probe.config() != probeApplied) {
           probeApplied = probe.config();
           const ProbeSwitches& sw = probe.switches();
@@ -541,6 +547,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.canopyLight = sw.canopy;
           renderer.probeNoMist = !sw.mist, renderer.probeNoWet = !sw.wet, renderer.probeNoRain = !sw.rain;
           renderer.probeFairClouds = !sw.cloud;
+          renderer.probeNoFront = !sw.front;
           renderer.lightShafts = sw.shafts;
           renderer.reflections = reflectWanted && sw.reflections;
           renderer.volumetricClouds = cloudsWanted && sw.clouds;
@@ -550,7 +557,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           float gpuNow = -1;
           renderer.videoMemory(&gpuNow, nullptr);
           log(probe.progress() + "; memory " + std::to_string(int(appMemMB())) + " of " + std::to_string(int(su.appMemLimitMB)) + " MB, GPU " +
-              std::to_string(int(gpuNow)) + " MB");
+              std::to_string(int(gpuNow)) + " MB; " + renderer.meshHeapLine() + "; " + game.world().streamsLine());
         }
         if (probe.done() && probeApplied >= 0) {
           probeApplied = -1;
@@ -567,7 +574,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.fullBark = barkWanted, renderer.barkRelief = reliefWanted;
           renderer.globalIllumination = giWanted;
           renderer.canopyLight = true;
-          renderer.probeNoMist = renderer.probeNoWet = renderer.probeNoRain = renderer.probeFairClouds = false;
+          renderer.probeNoMist = renderer.probeNoWet = renderer.probeNoRain = renderer.probeFairClouds = renderer.probeNoFront = false;
           renderer.lightShafts = true;
           renderer.reflections = reflectWanted;
           renderer.volumetricClouds = cloudsWanted;
@@ -600,10 +607,12 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.reflections = la.reflect;
           renderer.volumetricClouds = la.clouds;  // (--weld: as the list started; the stage is up by now)
           gContactShadows = la.demo.contact;
+          gRuts = la.demo.ruts;
           gToneFilm = la.demo.toneFilm;
           gGrassCull = la.demo.grassCull;
           gGrassFine = la.demo.grassFine;
           gGrassFirst = la.demo.grassFirst;
+          gGroundReadsEvery = la.demo.groundReadsEvery;
           gFarCover = la.demo.farCover;
           renderer.motionBlur = la.motionBlur;
           if (!renderer.setTemporalUpscale(la.upscale, &err)) log("upscaling: " + err);
@@ -615,17 +624,27 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gLodFade = la.demo.lodFade;
           gShadowFade = la.demo.shadowFade;
           gShadowSteady = la.demo.shadowSteady;
+          gGeoCull = la.demo.geoCull;
+          gPatchError = la.demo.patchError;
+          gMeshError = la.demo.meshError;
+          gBoles = la.demo.boles;
           gForestFloor = la.demo.forestFloor;
           gSkyLight = la.demo.skyLight;
           gLeafLight = la.demo.leafLight;
+          gLeafSprays = la.demo.leafSprays;
+          gLeafEdgeFade = la.demo.leafEdges;
+          gLeafFlutter = la.demo.leafFlutter;
+          gTreeSpray = la.demo.leafReach > 0 ? la.demo.leafReach : kTreeSpray;
           gWetMirrors = la.demo.wetMirrors;
           gLightMoves = la.demo.lightMoves;
+          gWeatherFronts = la.demo.fronts;
           gWaterChop = la.demo.waterChop;
           gRealWater = la.demo.realWater;
+          gOneWind = la.demo.oneWind;
           gFarCrags = la.demo.farCrags;
         }
         if (shotFrame.cut) renderer.cut();
-        game.world().hold = !shotFrame.ride;
+        game.world().hold = !shotFrame.ride || shotFrame.line->args.demo.still;  // (--still on: a clip from where they stand)
       }
       const bool hud = !shotFrame.line || shotFrame.line->args.hud;
       // (A clip's frames: as at the frame rate asked for, however fast they're drawn.)
@@ -758,7 +777,12 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           // moor at 12.1 ms. With temporal upscaling the history carries on.)
           const float up = std::min(gfx.renderScale, dynScale + kDynStep);
           const float upCost = avg * (up * up) / std::max(dynScale * dynScale, 0.01f);
-          if (avg < kDynUp && upCost < kDynUp && renderer.gpuTimes().worst < 15 * per && dynMissed == 0) next = up;
+          // (Without the upscaling, not while any of the last 300 frames was
+          // slow, either. With it a step up doesn't show, and one slow frame
+          // now and then as a ride settles in kept a tour's first 20 s at 70%
+          // with the GPU at 13 of 33 ms: tour 7c87ace6.)
+          const bool calm = renderer.upscaling() || renderer.gpuTimes().worst < 15 * per;
+          if (avg < kDynUp && upCost < kDynUp && calm && dynMissed == 0) next = up;
           if (std::fabs(next - dynScale) > 0.01f) {
             dynScale = next;
             if (!renderer.setQuality(gfx.shadowMap, dynScale, gfx.msaa, &err)) log("quality: " + err);
@@ -777,6 +801,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (now - fpsFrom >= 10) {
         const int fps = int(frames / (now - fpsFrom) + 0.5);
         log("fps " + std::to_string(fps) + "; " + renderer.gpuLine() + "; " + renderer.drawLine() + "; " + game.where());
+        log(renderer.meshHeapLine());
         if (const std::string t = renderer.meshTrouble(); t != meshTrouble) log(meshTrouble = t);
         frames = 0, fpsFrom = now;
       }

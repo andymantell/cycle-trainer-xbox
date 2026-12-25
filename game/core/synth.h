@@ -103,6 +103,9 @@ struct Scene {
   // The weather (weather.h): the rain falling now, 1 a shower at its
   // heaviest, and how wet everything is.
   float rain = 0, wet = 0;
+  // The one wind (wind.h): the gust at the rider, 0..1 (below 0: none
+  // given, it gusts by itself), and its strength of the place's usual.
+  float gust = -1, blows = 1;
 };
 
 // Volumes 0..1. Muted fades everything out without losing the levels.

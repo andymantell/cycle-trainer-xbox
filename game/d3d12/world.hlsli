@@ -10,7 +10,7 @@ cbuffer Frame : register(b0) {
   float4 cascadeTexel;  // each map's texel in metres; 0: that map isn't in use
   float3 sunDir;      float time;
   float3 sunColor;    float shadowTexel;  // 1 / shadow map size
-  float3 skyColor;    float meanOff;      // GPU probe only: no mean-colour reads (colours wrong; timing)
+  float3 skyColor;    float meanOff;      // 1, GPU probe only: no mean-colour reads (colours wrong; timing); -1: every ground photo read (--ground-reads every)
   float3 groundColor; float glow;         // night: how much of their own light the brightest colours give
   float3 fogColor;    float fogStart;
   float3 camPos;      float fogEnd;
@@ -87,7 +87,8 @@ cbuffer Frame : register(b0) {
   // three 10-bit parts, log2 of it from -4 in steps of 8 / 1023; the top
   // two bits log2 of how many times the strip goes round its trunk).
   // barkIndex: 16 bits per plant atlas, its first strip (low 8 bits) and
-  // how many (high).
+  // how many (high; its top bit: a tree's, whose leaf cards fade out seen
+  // edge on, leafEdgeCut).
   float4 bark[kBarkSlots * 2];
   uint4 barkIndex[30];  // (renderer.cpp FrameCb::barkIndex: up to 240 plant atlases)
   // plantSlots: 8 bits per plant atlas, its slot in the plant arrays (the
@@ -147,11 +148,27 @@ cbuffer Frame : register(b0) {
   // a second material of 255 with its share, into matB.z; Rider::splash).
   float4 riderMud;
   float4 riderMudLook;
+  // Weather that arrives (cloud_shape.hlsli CloudSky; core/weather.h Front):
+  // the way it travels (x, z), its leading edge, its depth (m; 0 none), and
+  // its cloud. With one, cloudLook0 and 1 are the sky outside it.
+  float4 cloudFront;
+  float4 cloudStorm;
+  float4 frontRain;  // x the rain under it
   // Temporal upscaling (upscale_cs): x the 3D picture's size over the
   // output's (1: not upscaled). The photos' reads take their changes across
   // a pixel times this, so they are as fine as the output will show.
   float4 upscale;
+  // The one wind (core/wind.h; wind.hlsli). windNow: the way the air moves
+  // (x, z), its mean speed (m/s), how gusty (0..1); windSpot: the first of
+  // the 4 x 4 points round the camera its shelter is known at (x, z), 1 /
+  // how far apart they are, on (0: --wind old; 2: leaves flutter too); windTops, windNear: how much
+  // of it gets there at the tree tops and near the ground, a row per z.
+  float4 windNow;
+  float4 windSpot;
+  float4 windTops[4];
+  float4 windNear[4];
 };
+#include "wind.hlsli"
 // The contact shadows (contact_cs): 1 lit, 0 in one; at the scene's size.
 Texture2D<float> contactMap : register(t15);
 // The sky's and the ground's light on a surface facing n (skyColor, or what
@@ -214,6 +231,25 @@ bool lodCut(float3 world, float2 pixel, float lodAt) {
   [branch] if (lodFade.z > 0.0) {
     const float d = length(world - camPos), n = lodDither(pixel);
     cut = n >= lodIn(d, lodAt) || n < lodOut(d, lodAt);
+  }
+  return cut;
+}
+
+// Whether a tree's leaf card is cut at this pixel for being seen nearly
+// edge on (core/leaf_sprays.h gLeafEdgeFade): so foreshortened, its leaves
+// are only streaks. It goes a share of its pixels at a time, by the levels'
+// dither. face: its plane's normal (any length), toCam: the way to the
+// camera (any length). The depth pre-pass alone asks: the lit pass draws
+// only what is at the pre-pass's depth. (The bark has the atlas's left
+// edge, up to 96 of its 1024 pixels.) From 14 degrees off
+// edge on to 5.
+bool leafEdgeCut(uint layer, float2 uv, float3 face, float3 toCam, float2 pixel) {
+  const uint b = barkIndex[layer >> 3][(layer >> 1) & 3] >> ((layer & 1) * 16);
+  bool cut = false;
+  [branch] if ((b & 0x8000) != 0 && uv.x > 0.0942) {
+    const float f = dot(face, toCam);
+    const float s = abs(f) * rsqrt(max(dot(face, face) * dot(toCam, toCam), 1e-20));  // (the sine of the angle it is seen at)
+    cut = lodDither(pixel) >= saturate((s - 0.08) / 0.17);
   }
   return cut;
 }
@@ -320,11 +356,23 @@ float3 wakePush(float3 p, float reach) {
 
 // A vertex's alpha below 1 says how much the wind sways it (tree tops, bushes),
 // and how far the bike pushes it aside going by.
-float4 swayedAt(float3 p, float alpha, float4x4 m, float t) {
+// lee: how much of the wind gets there (swayLee), worked out once for a
+// vertex that wants its place now and last frame.
+float4 swayedAt(float3 p, float alpha, float4x4 m, float t, float2 lee) {
   float4 world = mul(m, float4(p, 1.0));
   float sway = 1.0 - alpha;
-  world.xz += sway * 0.22 * float2(sin(t * 1.5 + world.x * 0.31 + world.z * 0.17),
-                                   cos(t * 1.2 + world.z * 0.27 + world.x * 0.11));
+  [branch] if (oneWind()) {
+    // (wind.hlsli: carried with the gust that is there, and the leaves
+    // shivering, a centimetre or two.)
+    [branch] if (sway > 0.0) {
+      const float w = windOver(world.xz, t, lee);
+      const float shiver = sin(t * 7.7 + dot(world.xyz, float3(2.9, 2.3, 3.3))) * min(w, 12.0) * 0.002;
+      world.xz += sway * (crownSway(world.xyz, w, t) + float2(shiver, -shiver));
+    }
+  } else {
+    world.xz += sway * 0.22 * float2(sin(t * 1.5 + world.x * 0.31 + world.z * 0.17),
+                                     cos(t * 1.2 + world.z * 0.27 + world.x * 0.11));
+  }
   if (sway > 0.0) {
     float3 push = wakePush(world.xyz, 1.1);
     world.xz += push.xz * (0.45 * sway);
@@ -332,8 +380,18 @@ float4 swayedAt(float3 p, float alpha, float4x4 m, float t) {
   }
   return world;
 }
-float4 swayed(float3 p, float alpha) { return swayedAt(p, alpha, model, time); }
+// (Nothing to work out for what doesn't sway: most of the world.)
+float2 swayLee(float3 p, float alpha, float4x4 m) {
+  float2 lee = 0;
+  [branch] if (alpha < 1.0 && oneWind()) lee = windShelter(mul(m, float4(p, 1.0)).xz);
+  return lee;
+}
+float4 swayed(float3 p, float alpha) { return swayedAt(p, alpha, model, time, swayLee(p, alpha, model)); }
 
+// (core/rut.h: the metres an alpha of 1 stands for, RutTrail::kStep a row
+// of 3; and kNose2.)
+static const float kRutAlong = 255.0 / 3.0 * 0.05;
+static const float kRutNose2 = 2.0 * 0.372 * 0.055;
 // An animal between the poses of its set (SceneSink::drawMorph; the
 // *_morph_vs shaders): drawPad's bits say how much of each of the others
 // there is, ten bits each, and the rest is the first (which may be less
@@ -341,7 +399,22 @@ float4 swayed(float3 p, float alpha) { return swayedAt(p, alpha, model, time); }
 VIn morphed(VIn v) {
 #ifdef MORPH
   const uint bits = asuint(drawPad);
-  const float3 w = float3(bits & 1023, (bits >> 10) & 1023, (bits >> 20) & 1023) / 1023.0;
+  float3 w = float3(bits & 1023, (bits >> 10) & 1023, (bits >> 20) & 1023) / 1023.0;
+  // Soft ground pressed down by the bike (bit 30, core/rut.h: a length of
+  // the trail, pose 0 as it lies, 1 as the wheel leaves it): each vertex
+  // goes from one to the other as the front wheel comes to it, along the
+  // tyre's own curve (RutTrail::pressed). Its alpha is how far along the
+  // length it is, not a sway; the length of its pressed normal how shut in
+  // by the rut's walls.
+  [branch] if (bits & 0x40000000u) {
+    const float front = float(bits & 0xFFFFFu) / 4096.0 - 128.0;  // (RutTrail::wheelCode)
+    const float d = max(0.0, v.col.a * kRutAlong - front);
+    w = float3(saturate(1.0 - d * d / kRutNose2), 0, 0);
+    const float shut = saturate(2.0 - 2.0 * length(v.nrm1)) * w.x;
+    v.col.rgb *= 1.0 - float3(0.26, 0.21, 0.14) * shut;
+    v.col.a = 1.0;
+    v.nrm1 = normalize(v.nrm1);
+  }
   precise float3 p = v.pos + (v.pos1 - v.pos) * w.x + (v.pos2 - v.pos) * w.y + (v.pos3 - v.pos) * w.z;
   const float3 n = v.nrm + (v.nrm1 - v.nrm) * w.x + (v.nrm2 - v.nrm) * w.y + (v.nrm3 - v.nrm) * w.z;
   v.pos = p;
@@ -354,8 +427,9 @@ VIn morphed(VIn v) {
 // world_vs's and prepass_vs's both, through this one function and precise,
 // so the pre-pass's depths and the lit pass's are the same to the bit (the
 // lit pass tests depth EQUAL).
-float4 worldClip(VIn v, out float4 world) {
-  world = swayed(v.pos, v.col.a);
+float4 worldClip(VIn v, out float4 world, out float2 lee) {
+  lee = swayLee(v.pos, v.col.a, model);
+  world = swayedAt(v.pos, v.col.a, model, time, lee);
   precise float4 pos = mul(viewProj, world);
   pos.xy += jitter * pos.w;  // this frame's sub-pixel offset (resolve_cs)
   return pos;
