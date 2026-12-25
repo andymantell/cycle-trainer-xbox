@@ -13,3 +13,5 @@ ss-autumn-before --bike mtb --mode rolling --biome autumn --seed 4 --view first 
 ss-autumn-after --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1000 --frames 2 --short-shaders on
 ss-savanna-overview-before --bike mtb --mode rolling --biome savanna --seed 6 --view overview --frames 2 --short-shaders 1
 ss-savanna-overview-after --bike mtb --mode rolling --biome savanna --seed 6 --view overview --frames 2 --short-shaders on
+ss-spring-rain-before --bike mtb --mode rolling --biome spring --seed 5 --view first --s 1000 --frames 2 --weather rain --short-shaders 1
+ss-spring-rain-after --bike mtb --mode rolling --biome spring --seed 5 --view first --s 1000 --frames 2 --weather rain --short-shaders on

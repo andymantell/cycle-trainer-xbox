@@ -37,15 +37,11 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no instanced trees", "trees", [](ProbeSwitches& s) { s.trees = false; });
     add("trunks as before (no boles of modelled bark)", "trees trunks", [](ProbeSwitches& s) { s.boles = false; });
     add("only the instanced plants by a short shader (as before)", "shortshader", [](ProbeSwitches& s) { s.shortShaders = kShortPlants; });
-    // (In turn, and twice: what one gains is about as much as two readings of the same can differ by.)
-    for (const char* turn : {"", ", again"}) {
+    // (In turn, and three times: what they gain is about as much as two readings of the same can differ by.)
+    for (const char* turn : {"", ", again", ", a third time"}) {
       const std::string at = std::string(" by a short shader, 100% resolution") + turn;
       add(("only the instanced plants" + at).c_str(), "shortshader", [](ProbeSwitches& s) { s.shortShaders = kShortPlants, s.scale = 1.0f; });
-      add(("and boulders, walls and far houses" + at).c_str(), "shortshader", [](ProbeSwitches& s) { s.shortShaders = kShortPlants | kShortThings, s.scale = 1.0f; });
-      add(("and far trees" + at).c_str(), "shortshader", [](ProbeSwitches& s) { s.shortShaders = kShortPlants | kShortFar, s.scale = 1.0f; });
-      add(("and plants in the tiles" + at).c_str(), "shortshader", [](ProbeSwitches& s) { s.shortShaders = kShortPlants | kShortTiles, s.scale = 1.0f; });
-      add(("and the land" + at).c_str(), "shortshader", [](ProbeSwitches& s) { s.shortShaders = kShortPlants | kShortLand, s.scale = 1.0f; });
-      add(("everything" + at).c_str(), "shortshader", [](ProbeSwitches& s) { s.scale = 1.0f; });
+      add(("everything that gains" + at).c_str(), "shortshader", [](ProbeSwitches& s) { s.scale = 1.0f; });
     }
     add("trees' shadows at full detail (as before)", "trees shadows", [](ProbeSwitches& s) { s.treeShadowLevels = 1; });
     add("trees' shadows lighter still (levels at 1/4)", "trees shadows", [](ProbeSwitches& s) { s.treeShadowLevels = 0.25f; });

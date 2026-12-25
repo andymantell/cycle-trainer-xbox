@@ -356,7 +356,7 @@ class Renderer {
   // coordinates, one photo to a triangle (thing_ps); no plants (land_ps);
   // or some of each (world_ps).
   enum class MeshLook { Mixed, Plants, Things, Land };
-  static constexpr int kLooks = 4;
+  static constexpr int kLooks = 3;  // (the instanced models': not the land's)
   static MeshLook lookOf(const uint8_t* packed, const UINT* corner, UINT n);
   struct GpuMesh {
     Com<ID3D12Resource> vb;
@@ -777,8 +777,10 @@ class Renderer {
   std::map<int, Com<ID3D12PipelineState>> detailPrepassPso_, detailEqPso_;
   // The shorter pixel shaders (core/detail.h gShortShaders), by MeshLook and
   // sample count: the instanced things' over the pre-pass and without it,
-  // the world's and the animals' over it. (Mixed: none, world_ps.)
-  std::map<int, Com<ID3D12PipelineState>> detailShort_[kLooks], detailEqShort_[kLooks], worldEqShort_[kLooks], morphEqShort_[kLooks];
+  // the land's over it. (Mixed: none, world_ps. The tiles' plants and the
+  // animals too: plant_ps gained nothing there on the Xbox.)
+  std::map<int, Com<ID3D12PipelineState>> detailShort_[kLooks], detailEqShort_[kLooks];
+  std::map<int, Com<ID3D12PipelineState>> landEqPso_;
   std::map<int, Com<ID3D12PipelineState>> impostorLongPso_;  // (for timing: the impostors' as it was)
   Com<ID3D12PipelineState> detailDepthPso_;  // the shadow maps' (drawn as they come)
   Com<ID3D12PipelineState> canopyDetailPso_;  // the canopy map's, for the instanced trees

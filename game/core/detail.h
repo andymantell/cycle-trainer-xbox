@@ -81,11 +81,10 @@ extern bool gBoles;
 // --short-shaders on|off or a sum of these. The picture is the same.
 enum ShortShaders {
   kShortPlants = 1,  // the instanced plants (trees, the woods' floor, houses near by)
-  kShortThings = 2,  // what has no plant's texture and isn't land: boulders, walls, far houses
+  kShortThings = 2,  // the instanced models with no plant's texture: boulders, walls, far houses
   kShortFar = 4,     // the far trees' impostors
-  kShortTiles = 8,   // plants in the scenery's tiles, and the animals
-  kShortLand = 16,   // the land
-  kShortAll = 31,
+  kShortLand = 8,    // the land and all in the scenery's tiles without plants, where there is a woodland floor
+  kShortAll = 15,
 };
 extern int gShortShaders;
 // The boulders' moss, lichen and soil in world_ps (--moss on|off; the probe's

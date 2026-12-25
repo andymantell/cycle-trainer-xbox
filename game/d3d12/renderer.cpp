@@ -539,7 +539,6 @@ class Renderer::Sink : public SceneSink {
     D3D12_VERTEX_BUFFER_VIEW at[4];
     D3D12_INDEX_BUFFER_VIEW index;
     UINT count;
-    Renderer::MeshLook look;
     {
       std::lock_guard<std::mutex> l(r_.meshM_);
       auto it = r_.meshes_.find(set.gpu);
@@ -552,9 +551,8 @@ class Renderer::Sink : public SceneSink {
       }
       index = g.index;
       count = g.count;
-      look = g.look;
     }
-    clusters_ = {}, fine_ = nullptr, look_ = look;
+    clusters_ = {}, fine_ = nullptr, look_ = Renderer::MeshLook::Mixed;
     // The others' weights in the draw's one spare number, ten bits each
     // (world.hlsli morphed; its top bits stay clear, so it's a finite float).
     uint32_t bits = 0;
@@ -1480,9 +1478,7 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
 
 void Renderer::addWorldPipelines(int samples) {
   auto shortShader = [](MeshLook l) {
-    return l == MeshLook::Plants   ? code(g_plant_ps, sizeof g_plant_ps)
-           : l == MeshLook::Things ? code(g_thing_ps, sizeof g_thing_ps)
-                                   : code(g_land_ps, sizeof g_land_ps);
+    return l == MeshLook::Plants ? code(g_plant_ps, sizeof g_plant_ps) : code(g_thing_ps, sizeof g_thing_ps);
   };
   D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
   d.pRootSignature = worldSig_.Get();
@@ -1545,10 +1541,10 @@ void Renderer::addWorldPipelines(int samples) {
     // discard: dense woods, Xbox 0.1.399, scene +1.8 ms with the pre-pass.)
     e.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_EQUAL;
     pipes_.add(e, &worldEqPso_[samples], "world pipeline (after the pre-pass)", false);
-    for (const MeshLook l : {MeshLook::Plants, MeshLook::Things, MeshLook::Land}) {
-      D3D12_GRAPHICS_PIPELINE_STATE_DESC sh = e;
-      sh.PS = shortShader(l);
-      pipes_.add(sh, &worldEqShort_[int(l)][samples], "world's short pipeline (after the pre-pass)", false);
+    {
+      D3D12_GRAPHICS_PIPELINE_STATE_DESC land = e;
+      land.PS = code(g_land_ps, sizeof g_land_ps);
+      pipes_.add(land, &landEqPso_[samples], "land pipeline (after the pre-pass)", false);
     }
     // What is between poses: all three again with its own vertex shaders.
     D3D12_GRAPHICS_PIPELINE_STATE_DESC m = d;
@@ -1558,8 +1554,6 @@ void Renderer::addWorldPipelines(int samples) {
     pipes_.add(m, &morphPso_[samples], "animals pipeline", false);
     pipes_.add(p, &morphPrepassPso_[samples], "animals' depth pre-pass pipeline", false);
     pipes_.add(e, &morphEqPso_[samples], "animals pipeline (after the pre-pass)", false);
-    e.PS = shortShader(MeshLook::Plants);
-    pipes_.add(e, &morphEqShort_[int(MeshLook::Plants)][samples], "animals' short pipeline (after the pre-pass)", false);
   }
   // The far trees' impostors: the same, with their own shaders.
   d.VS = code(g_world_imp_vs, sizeof g_world_imp_vs);
@@ -5302,16 +5296,18 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       drew("world draws");
     };
     // Those between poses, after the rest, with their own pipeline.
-    // Which of the shorter pixel shaders (`psos`, by MeshLook) draws a mesh of
-    // this kind, or 0: world_ps.
-    auto shortBy = [&](const std::map<int, Com<ID3D12PipelineState>>* psos, MeshLook look, bool instanced) {
-      const int asked = look == MeshLook::Plants   ? (instanced ? kShortPlants : kShortTiles)
-                        : look == MeshLook::Things ? kShortThings
-                                                   : kShortLand;
-      if (look == MeshLook::Mixed || !(gShortShaders & asked) || (look == MeshLook::Plants && cb.plants < 0.5f)) return 0;
+    // Which of the shorter pixel shaders (`psos`, by MeshLook) draws an
+    // instanced model of this kind, or 0: world_ps.
+    auto shortBy = [&](const std::map<int, Com<ID3D12PipelineState>>* psos, MeshLook look) {
+      const int asked = look == MeshLook::Plants ? kShortPlants : look == MeshLook::Things ? kShortThings : 0;
+      if (!(gShortShaders & asked) || (look == MeshLook::Plants && cb.plants < 0.5f)) return 0;
       const auto it = psos[int(look)].find(s);
       return it != psos[int(look)].end() && it->second ? int(look) : 0;
     };
+    // The land by its own, only where there is a woodland floor: on the Xbox
+    // it saves 0.4 to 1.3 ms in the woods and loses up to 0.3 in open country.
+    const bool landShort = (gShortShaders & kShortLand) && cb.floorLook[3] > 0.5f && landEqPso_[s];
+    auto byLand = [&](const SceneDraw& sd) { return landShort && (sd.look == MeshLook::Land || sd.look == MeshLook::Things); };
     auto putMorphs = [&](std::map<int, Com<ID3D12PipelineState>>& psos) {
       auto it = psos.find(s);
       if (it == psos.end()) return;
@@ -5428,37 +5424,29 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
       list_->OMSetRenderTargets(3, t, FALSE, &d);
       if (grassFirst) putGrass();
-      // (Each kind by the shortest shader that draws it: shortBy. Depth equal, so in any order.)
-      for (int k = 0; k < kLooks; k++) {
+      // (What has no plant's texture on it by land_ps, where that gains: landShort. Depth equal, so in any order.)
+      for (const bool land : {false, true}) {
         bool set = false;
         for (const SceneDraw& sd : sceneDraws_) {
-          if (sd.ghost || sd.morph || shortBy(worldEqShort_, sd.look, false) != k) continue;
-          if (!set) list_->SetPipelineState((k ? worldEqShort_[k] : worldEqPso_)[s].Get()), set = true;
+          if (sd.ghost || sd.morph || byLand(sd) != land) continue;
+          if (!set) list_->SetPipelineState((land ? landEqPso_ : worldEqPso_)[s].Get()), set = true;
           put(sd);
         }
       }
-      for (int k = 0; k < kLooks; k++) {
-        bool set = false;
-        for (const SceneDraw& sd : sceneDraws_) {
-          if (!sd.morph || !morphEqPso_.count(s) || shortBy(morphEqShort_, sd.look, false) != k) continue;
-          if (!set) list_->SetPipelineState((k ? morphEqShort_[k] : morphEqPso_)[s].Get()), set = true;
-          put(sd);
-        }
-      }
+      putMorphs(morphEqPso_);
       // (For timing: what each shader really drew, in the log when the switch changes.)
       static int said = -1;
-      if (said != gShortShaders * 1000 + int(sceneDraws_.size() > 0)) {
-        said = gShortShaders * 1000 + int(sceneDraws_.size() > 0);
-        std::string line = "short shaders " + std::to_string(gShortShaders) + ", draws (thousand triangles) by the long one, plants', things', land's:";
-        for (int k = 0; k < kLooks; k++) {
-          int draws = 0, detail = 0;
-          long tris = 0;
-          for (const SceneDraw& sd : sceneDraws_)
-            if (!sd.ghost && shortBy(sd.morph ? morphEqShort_ : worldEqShort_, sd.look, false) == k) draws++, tris += sd.count / 3;
-          for (const DetailDraw& g : detailDraws_) detail += shortBy(g.pre && detailPre ? detailEqShort_ : detailShort_, g.look, true) == k;
-          line += " " + std::to_string(draws) + " (" + std::to_string(tris / 1000) + ") + " + std::to_string(detail) + " instanced;";
+      if (said != gShortShaders) {
+        said = gShortShaders;
+        int land = 0, things = 0, plants = 0;
+        for (const SceneDraw& sd : sceneDraws_) land += !sd.ghost && !sd.morph && byLand(sd);
+        for (const DetailDraw& g : detailDraws_) {
+          const int k = shortBy(g.pre && detailPre ? detailEqShort_ : detailShort_, g.look);
+          things += k == int(MeshLook::Things), plants += k == int(MeshLook::Plants);
         }
-        loadMark(line);
+        loadMark("short shaders " + std::to_string(gShortShaders) + ": " + std::to_string(land) + " of " + std::to_string(sceneDraws_.size()) +
+                 " draws by the land's, " + std::to_string(plants) + " + " + std::to_string(things) + " of " + std::to_string(detailDraws_.size()) +
+                 " instanced by the plants' + things'; far trees by the " + (gShortShaders & kShortFar ? "short" : "long") + " one, " + std::to_string(impostorDraws_.size()) + " draws");
       }
       list_->SetPipelineState(worldPso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
@@ -5494,7 +5482,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
           ID3D12PipelineState* const p = k ? (over ? detailEqShort_ : detailShort_)[k][s].Get() : (over ? detailEqPso_ : detailPso_)[s].Get();
           bool set = false;
           for (const DetailDraw& g : detailDraws_) {
-            if (g.pre != pre || shortBy(over ? detailEqShort_ : detailShort_, g.look, true) != k) continue;
+            if (g.pre != pre || shortBy(over ? detailEqShort_ : detailShort_, g.look) != k) continue;
             if (!set) list_->SetPipelineState(p), set = true;
             putDetail(g);
             counting_.sceneDraws++;
