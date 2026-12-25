@@ -64,10 +64,25 @@ float3 detailTurn(float3 p, DIn v) {
   return r;
 }
 
+// How far a clump of leaf close to the camera has swung about the point it
+// hangs from (core/leaf_sprays.cpp: mat.y a corner's distance from there in
+// half centimetres, mat.z the clump's own time), out of its plane: each its
+// own slow and quick turn, together about a tenth of a radian in a fresh
+// breeze, wilder in the gusts. 0 for all else.
+float3 leafFlutter(DIn v, float t) {
+  float3 off = float3(0, 0, 0);
+  [branch] if (windSpot.w > 1.5 && v.mat.y > 0 && v.mat.x >= kPlantMaterial) {
+    const float own = float(v.mat.z) * (6.2832 / 255.0), k = min(windOver(v.at.xz, t) / 6.5, 1.6);  // (how far that can be: core/leaf_sprays.h kFlutterMost)
+    const float turn = k * (0.075 * sin(t * 6.1 + own) + 0.055 * sin(t * 10.7 + own * 3.0) + 0.05 * k);
+    off = detailTurn(v.nrm, v) * (turn * float(v.mat.y) * 0.005 * v.shape.y);
+  }
+  return off;
+}
+
 // Where a vertex lands in the world at time t (swaying as the soup's
 // plants do: world.hlsli swayedAt, with the instance already placed).
 float4 detailWorld(DIn v, float stand, float t) {
-  float3 p = v.at + detailTurn(v.pos * (v.shape.y * stand), v);
+  float3 p = v.at + detailTurn(v.pos * (v.shape.y * stand), v) + leafFlutter(v, t) * stand;
   float4x4 id = float4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
   return swayedAt(p, v.col.a, id, t, swayLee(p, v.col.a, id));
 }

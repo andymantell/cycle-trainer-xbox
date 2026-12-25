@@ -24,3 +24,12 @@ Soup leafSprays(const Soup& tree);
 // Off for an A/B (--leaves new|cards; the probe's "leaves on flat cards"):
 // the clumps, and the fading of a card seen edge on (world.hlsli leafEdge).
 extern bool gLeafSprays, gLeafEdgeFade;
+// Each clump turning on its twig in the one wind (detail.hlsli leafFlutter): --leaf-flutter off.
+extern bool gLeafFlutter;
+// The furthest that carries a leaf, metres: the most a clump turns (the
+// shader's sum at its strongest), times the longest clump's reach from its
+// twig, on the largest tree. On top of the crown's own sway (wind.h
+// kSwayMost), so what is culled keeps both outside the picture (geo_cull.cpp,
+// Detail::draw).
+constexpr float kFlutterTurn = 0.336f;
+constexpr float kFlutterMost = 0.55f;

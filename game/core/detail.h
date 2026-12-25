@@ -43,9 +43,9 @@ constexpr float kTreeNear = 40, kTreeLite = 130;
 // plain trunk inside it, whose picture is the same.
 constexpr float kBoleNear = 14, kBoleLite = 36, kBoleReach = 48;
 // Within this the full model's leaf cards are laid out as their clumps (leaf_sprays.h): some three or four times
-// the triangles, for the few trees the rider is among. (To 16 m, in ten times the triangles and drawn behind the
-// camera too, they took 9.5 to 17 ms on the Xbox.)
-constexpr float kTreeSpray = 13;
+// the triangles, for the trees the rider is among and those just ahead. (25 m took 0.05 to 0.4 ms more than 13 m on
+// the Xbox, 35 m no more than that. Ten times the triangles, drawn behind the camera too, took 9.5 to 17 ms.)
+constexpr float kTreeSpray = 25;
 // A house's (tools/buildings, those with "_mid" twins; drawn with the trees):
 // its full model to 45 m, its mid twin to 160, its far twin past that.
 constexpr float kHouseNear = 45, kHouseLite = 160;
@@ -84,6 +84,8 @@ extern bool gRockMoss;
 extern float gDetailReach;
 // The levels' distances (kDetailNear, kDetailLite), for an A/B (--detail-lod near,lite; the probe's configs).
 extern float gDetailNear, gDetailLite;
+// How far the leaves in clumps go (kTreeSpray): --leaf-reach N; the probe's configs.
+extern float gTreeSpray;
 // In the shadow maps, the levels of a kind with its own (the trees) at this
 // share of their distances (1: as in the scene).
 constexpr float kTreeShadowLevels = 0.4f;
