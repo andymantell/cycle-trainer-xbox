@@ -40,7 +40,6 @@ class Terrain;
 // Streams worked out, and the stones for them to break on; false: painted
 // ripples on the channels' own level, as before (--streams old).
 extern bool gStreams;
-extern bool gRiverCalm;  // FILM ONLY, to go before merging: --rivers waves, without kCalm
 
 // One corner of the water's surface, laid out as the renderer's own
 // vertices are (renderer.cpp kWorldLayout, 36 bytes).

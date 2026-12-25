@@ -106,7 +106,6 @@ struct DemoOptions {
   bool leafEdges = true;   // leaf cards seen edge on fade out (gLeafEdgeFade): --leaf-edges off (--leaves cards too)
   bool realWater = true;  // the sea and lakes as real water (lighting.h gRealWater): --water old, as before
   bool rivers = true;   // the wide rivers' new banks, beds and water (landform.h gRivers): --rivers old, as before (builds the stage again)
-  bool riverCalm = true;  // FILM ONLY, to go before merging: --rivers waves
   bool oneWind = true;    // one wind moves the trees, grass, water, leaves, rain and sound (wind.h): --wind old, as before
   bool streams = true;  // streams worked out, and the stones they break on (stream_sim.h gStreams): --streams old, as before (builds the stage again)
   bool waterChop = true;  // lakes and the sea ruffled by wind waves (lighting.h gWaterChop): --water-chop off, as before

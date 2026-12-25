@@ -15,7 +15,6 @@
 #include "stage.h"
 
 bool gStreams = true;
-bool gRiverCalm = true;
 
 namespace {
 
@@ -313,7 +312,7 @@ void StreamSim::fill(const Stage& st, const std::vector<uint8_t>& kept) {
         }
     }
   }
-  if (rivers_ && gRiverCalm) settleNew(kept, held);
+  if (rivers_) settleNew(kept, held);
   for (size_t c = 0; c < kCells; c++) {
     if (!in_[c]) continue;
     wet_++;
@@ -323,7 +322,7 @@ void StreamSim::fill(const Stage& st, const std::vector<uint8_t>& kept) {
       const bool dry = e_[c] - b_[c] < kDry;
       u_[c] = in_[c - 1] && !dry ? du_[c] : 0.0f, w_[c] = in_[c - size_t(N)] && !dry ? dw_[c] : 0.0f, f_[c] = 0;
     }
-    if (rivers_ && gRiverCalm && held[c]) e_[c] = s_[c] = de_[c] + off_[c];
+    if (rivers_ && held[c]) e_[c] = s_[c] = de_[c] + off_[c];
     e_[c] = std::max(e_[c], b_[c]);
     h_[c] = e_[c] - b_[c];
     if (!kept[c]) s_[c] = e_[c];
@@ -553,7 +552,7 @@ void StreamSim::surface(StreamSurface& out, float x, float z, float half) const 
   // Each square's level; where it's dry, its wet neighbours', so the sheet
   // runs on into the bank and the stones and meets them at the water's
   // line, not in steps a square wide.
-  const std::vector<float>& level = rivers_ && gRiverCalm ? s_ : e_;
+  const std::vector<float>& level = rivers_ ? s_ : e_;
   static thread_local std::vector<float> lv;
   static thread_local std::vector<uint32_t> id;
   constexpr float kNone = -FLT_MAX;
@@ -581,7 +580,7 @@ void StreamSim::surface(StreamSurface& out, float x, float z, float half) const 
     }
     if (n <= 0) continue;
     lv[c] = sum / n;
-    if (rivers_ && gRiverCalm) {
+    if (rivers_) {
       // (Come to the channel's own level by the edge, where the painted water carries on from it.)
       const float px = x0_ + (float(xx) + 0.5f) * dx_, pz = z0_ + (float(zz) + 0.5f) * dx_;
       const float in = std::clamp((out.half - std::max(std::fabs(px - out.x), std::fabs(pz - out.z))) / 8, 0.0f, 1.0f);
