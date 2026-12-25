@@ -3742,7 +3742,8 @@ unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, U
   g.bytes = bytes;
   const bool lasts = !g.arenaBytes;  // (a piece of the arena: its buffer is shared, and it is soon gone)
   r->notePlants(m, g.atlases);
-  if (model) {
+  // (Most meshes say no materials at all, and some keep other bytes there.)
+  if (model && m.materials && m.materialBytes) {
     g.plants = m.vertexCount > 0;
     for (int i = 0; i < m.vertexCount && g.plants; i++) g.plants = m.materials[i] >= kPlantMaterial && m.materials[i] < kImpostorMaterial;
   }
