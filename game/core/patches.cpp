@@ -54,7 +54,9 @@ const PatchModel* patchModel(const std::string& name) {
   auto it = made.find(name);
   if (it == made.end()) {
     auto m = std::make_unique<PatchModel>();
-    if (!load(dataRoot() + "/assets/models/" + name + ".patches", *m)) m.reset();
+    std::string file = name;  // (an autumn tree's bole has its spring one's shape: "oakaubole_1" is "oakbole_1")
+    if (const size_t au = file.find("aubole_"); au != std::string::npos) file.erase(au, 2);
+    if (!load(dataRoot() + "/assets/models/" + file + ".patches", *m)) m.reset();
     it = made.emplace(name, std::move(m)).first;
   }
   return it->second.get();
