@@ -5491,9 +5491,18 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       // then the spray of its falls, over their pools. (kLodConstant: the
       // square's middle, half its size, and which of the three: 1, 2, 3.)
       // The lake last of all, as it was, covered a stream running down to it.
-      const StreamSurface* ss = v.streams && v.streams->half > 0 ? v.streams : nullptr;
+      // (Two such surfaces, one after the other in the same buffer: the
+      // streams', and the wide rivers', on squares of their own.)
+      const StreamSurface* flows[2] = {v.streams, v.rivers};
       constexpr size_t kVertRoom = kStreamVerts * sizeof(StreamVertex), kRoom = kVertRoom + kStreamIndices * sizeof(uint32_t);
-      if (ss && !ss->index.empty()) {
+      size_t firstVert[2] = {}, firstIndex[2] = {}, verts = 0, indices = 0;
+      for (int f = 0; f < 2; f++) {
+        if (flows[f] && (flows[f]->half <= 0 || verts + flows[f]->verts.size() > kStreamVerts || indices + flows[f]->index.size() > kStreamIndices))
+          flows[f] = nullptr;  // (none near, or too big: the land's own, then)
+        firstVert[f] = verts, firstIndex[f] = indices;
+        if (flows[f]) verts += flows[f]->verts.size(), indices += flows[f]->index.size();
+      }
+      if (indices > 0) {
         Com<ID3D12Resource>& sb = streamVb_[slot_];
         if (!sb) {
           D3D12_HEAP_PROPERTIES up{};
@@ -5510,21 +5519,27 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         }
         uint8_t* dst = nullptr;
         D3D12_RANGE none{0, 0};
-        if (sb && ss->verts.size() <= kStreamVerts && ss->index.size() <= kStreamIndices && SUCCEEDED(sb->Map(0, &none, reinterpret_cast<void**>(&dst)))) {
-          std::memcpy(dst, ss->verts.data(), ss->verts.size() * sizeof(StreamVertex));
-          std::memcpy(dst + kVertRoom, ss->index.data(), ss->index.size() * sizeof(uint32_t));
+        if (sb && SUCCEEDED(sb->Map(0, &none, reinterpret_cast<void**>(&dst)))) {
+          for (int f = 0; f < 2; f++) {
+            if (!flows[f] || flows[f]->index.empty()) continue;
+            std::memcpy(dst + firstVert[f] * sizeof(StreamVertex), flows[f]->verts.data(), flows[f]->verts.size() * sizeof(StreamVertex));
+            std::memcpy(dst + kVertRoom + firstIndex[f] * sizeof(uint32_t), flows[f]->index.data(), flows[f]->index.size() * sizeof(uint32_t));
+          }
           sb->Unmap(0, nullptr);
         } else {
-          ss = nullptr;  // (too big, or no memory: the land's own, then)
+          flows[0] = flows[1] = nullptr;  // (no memory: the land's own)
         }
       }
+      const bool flowing = flows[0] || flows[1];
       auto landWater = [&](float which) {
         for (const WaterDraw& wd : waterDraws_) {
           float k[kDrawConstants] = {};
           std::memcpy(k, &wd.model, sizeof(Matrix));
           k[16] = 1;  // water
           std::memcpy(k + 20, &wd.model, sizeof(Matrix));
-          if (ss) k[kLodConstant] = ss->x, k[kLodConstant + 1] = ss->z, k[kLodConstant + 2] = ss->half, k[kLodConstant + 3] = which;
+          if (flows[0]) k[kLodConstant] = flows[0]->x, k[kLodConstant + 1] = flows[0]->z, k[kLodConstant + 2] = flows[0]->half;
+          if (flows[1]) k[17] = flows[1]->x, k[18] = flows[1]->z, k[19] = flows[1]->half;  // (smoothShade, ghost, drawPad: water_ps)
+          if (flowing) k[kLodConstant + 3] = which;
           list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
           list_->IASetVertexBuffers(0, 1, &wd.view);
           list_->IASetIndexBuffer(&wd.index);
@@ -5533,24 +5548,25 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         }
       };
       landWater(1);
-      if (ss) {
-        if (!ss->index.empty()) {
-          float k[kDrawConstants] = {};
-          const Matrix id = MatrixIdentity();
-          std::memcpy(k, &id, sizeof(Matrix));
-          k[16] = 1;
-          std::memcpy(k + 20, &id, sizeof(Matrix));
-          k[kLodConstant] = ss->x, k[kLodConstant + 1] = ss->z, k[kLodConstant + 2] = ss->half, k[kLodConstant + 3] = 2;
-          list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
-          const D3D12_VERTEX_BUFFER_VIEW sv{streamVb_[slot_]->GetGPUVirtualAddress(), UINT(ss->verts.size() * sizeof(StreamVertex)), UINT(sizeof(StreamVertex))};
-          const D3D12_INDEX_BUFFER_VIEW si{streamVb_[slot_]->GetGPUVirtualAddress() + kVertRoom, UINT(ss->index.size() * sizeof(uint32_t)), DXGI_FORMAT_R32_UINT};
-          list_->IASetVertexBuffers(0, 1, &sv);
-          list_->IASetIndexBuffer(&si);
-          list_->DrawIndexedInstanced(UINT(ss->index.size()), 1, 0, 0, 0);
-          counting_.sceneDraws++, counting_.sceneTris += long(ss->index.size() / 3);
-        }
-        landWater(3);
+      for (int f = 1; f >= 0; f--) {  // (the river first: a stream runs down into it)
+        if (!flows[f] || flows[f]->index.empty()) continue;
+        const StreamSurface& ss = *flows[f];
+        float k[kDrawConstants] = {};
+        const Matrix id = MatrixIdentity();
+        std::memcpy(k, &id, sizeof(Matrix));
+        k[16] = 1;
+        std::memcpy(k + 20, &id, sizeof(Matrix));
+        k[kLodConstant] = ss.x, k[kLodConstant + 1] = ss.z, k[kLodConstant + 2] = ss.half, k[kLodConstant + 3] = 2;
+        list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
+        const D3D12_GPU_VIRTUAL_ADDRESS at = streamVb_[slot_]->GetGPUVirtualAddress();
+        const D3D12_VERTEX_BUFFER_VIEW sv{at + firstVert[f] * sizeof(StreamVertex), UINT(ss.verts.size() * sizeof(StreamVertex)), UINT(sizeof(StreamVertex))};
+        const D3D12_INDEX_BUFFER_VIEW si{at + kVertRoom + firstIndex[f] * sizeof(uint32_t), UINT(ss.index.size() * sizeof(uint32_t)), DXGI_FORMAT_R32_UINT};
+        list_->IASetVertexBuffers(0, 1, &sv);
+        list_->IASetIndexBuffer(&si);
+        list_->DrawIndexedInstanced(UINT(ss.index.size()), 1, 0, 0, 0);
+        counting_.sceneDraws++, counting_.sceneTris += long(ss.index.size() / 3);
       }
+      if (flowing) landWater(3);
       transition(aux_.Get(), rtS, kRest);
       waterDraws_.clear();
     }

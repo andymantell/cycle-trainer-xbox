@@ -104,7 +104,11 @@ WOut main(VOut i) {
   const bool worked = lodFade.w > 1.5 && lodFade.w < 2.5;
   [branch] if (lodFade.w > 0.5) {
     if (!worked && (i.uv.x > 45.0) != (lodFade.w > 2.5)) discard;
-    const bool inside = max(abs(i.world.x - lodFade.x), abs(i.world.z - lodFade.y)) < lodFade.z;
+    // (The wide rivers have a square of their own, and normals of -2: put
+    // where nothing else in this pass looks, renderer.cpp.)
+    const bool river = !worked && i.nrm.y < -1.5;
+    const float3 square = river ? float3(smoothShade, ghost, drawPad) : lodFade.xyz;
+    const bool inside = max(abs(i.world.x - square.x), abs(i.world.z - square.y)) < square.z;
     if (worked ? !inside : (inside && i.nrm.y < -0.5)) discard;
   }
 

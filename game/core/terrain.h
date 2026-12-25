@@ -89,6 +89,10 @@ class Terrain {
     // same level: a pool). flow: m/s for the water shader (0: from the fall).
     std::vector<float> half, cut, depth, bank, flow;
     std::vector<int> group;
+    // A river's (landform.h River): its level at each point is given, not
+    // found from the ground, and how much of a rapid it is.
+    bool river = false;
+    std::vector<float> level, rapid;
     Color water{};
     bool lake = true;  // stop where it runs down into a lake or the sea
     bool ford = false;  // it crosses a trail: the land under the trail is cut too (the trail dips through it)
@@ -115,6 +119,8 @@ class Terrain {
     std::vector<Vector3> pts;
     std::vector<float> half, bank;
     std::vector<int> group;
+    bool river = false;        // a river's (landform.h River, the new ones)
+    std::vector<float> rapid;  // of a river, by point: how much of a rapid it is, 0..1
   };
   const std::vector<Channel>& channels() const { return chans_; }
   // The ground a waterfall comes down: bare rock, dark and running wet, in
@@ -153,6 +159,7 @@ class Terrain {
   float roadDistAt(float x, float z) const;  // metres from the road's centre line
   float roadSAt(float x, float z) const;     // course distance of the nearest bit of road
   float gullyAt(float x, float z) const;     // 0..1: how far down a stream's gully this is
+  float riverLandAt(float x, float z) const;  // the same out over all the land that lies back to it (nothing's built or walled there)
   float riverAt(float x, float z) const;     // 0..1: how near a river's water (1 in it, 0 past its banks)
   // On a coast (Coastline): -1 inland of the trail, 0..1 on the way out
   // from it to the cliff edge, 2 + how sandy (0..1) past the edge. 
@@ -261,7 +268,7 @@ class Terrain {
   float surfaceOn(const std::vector<float>& h, float x, float z) const;
   int nx_, nz_;
   float cell_;
-  std::vector<float> h_, d_, s_, g_, r_;
+  std::vector<float> h_, d_, s_, g_, r_, rl_;
   // Worn by the weather (erosion.h): -1 on a spur's crest .. 1 down a gully, 0 unworn.
   std::vector<float> crease_;
   // Across a coast (cliffs): -1 inland of the trail, 0..1 from the trail

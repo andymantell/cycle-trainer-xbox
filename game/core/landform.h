@@ -50,6 +50,13 @@ struct Bridge {
 // A river beside the road for a stretch: it runs along below the road on
 // one side, a few lengths of the road's width away, and at each end bends
 // off away from the road and out of sight, so it never just stops.
+//
+// The new ones (gRivers) are made to be seen: the land lies back from the
+// trail down to the water for stretches (`open`), and the river goes down
+// in steps, slack pools and stony rapids by turns (`rapid`), its water
+// worked out as it runs (stream_sim.h).
+constexpr float kRiverCut = 0.45f;  // how far a new one lies under the level ground beside it
+extern bool gRivers;  // --rivers new|old: old, a painted ribbon at the foot of steep banks
 struct River {
   float from = 0, to = 0;  // the stretch of road it runs beside
   int side = 1;            // +1 right, -1 left
@@ -58,10 +65,18 @@ struct River {
   // Its line, about every 4 m, from upstream to downstream: x and z of the
   // middle, and y the water's surface (never rising downstream).
   std::vector<Vector3> path;
+  // By point of the line (empty: an old one): how much of a rapid it is
+  // there, 0..1; how far the trail's side lies open to the trail, 0..1;
+  // and how far the trail is above the water.
+  std::vector<float> rapid, open, rise;
+  std::vector<float> back;  // and how far from its middle the land lies back to, on the trail's side (up to the trail's own edge)
+  float trailSide = 1;  // which way the trail is: + where flow.x * dz - flow.z * dx is positive
   // The nearest point of the line to (x, z): how far off it is
   // (horizontally), the water's height there, and the way it flows (unit,
   // horizontal). false if it's further than `reach`.
-  bool nearest(float x, float z, float reach, float* across, float* waterY, Vector3* flow = nullptr) const;
+  bool nearest(float x, float z, float reach, float* across, float* waterY, Vector3* flow = nullptr, float* at = nullptr) const;
+  // (at: where along the line that is, in points.)
+  float along(const std::vector<float>& v, float at) const;  // v (by point) there
 };
 
 struct Landform {

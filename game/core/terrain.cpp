@@ -965,9 +965,11 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   // Rivers: each its channel, a metre and a half deep in the middle, and
   // its banks running up from the water to the land.
   r_.assign(N, 0);
+  if (!form.rivers.empty()) rl_.assign(N, 0);
   rw_.assign(N, -FLT_MAX);
+  constexpr float kRiverFar = 90;  // how far beyond a new river its valley's far side goes
   for (const River& rv : form.rivers) {
-    const float reach = rv.half + rv.bank;
+    const float banks = rv.half + rv.bank, reach = rv.back.empty() ? banks : std::max({banks, kRiverFar, *std::max_element(rv.back.begin(), rv.back.end())});
     float x0 = FLT_MAX, x1 = -FLT_MAX, z0 = FLT_MAX, z1 = -FLT_MAX;
     for (const Vector3& p : rv.path) x0 = std::min(x0, p.x), x1 = std::max(x1, p.x), z0 = std::min(z0, p.z), z1 = std::max(z1, p.z);
     parallelRows(nz_, [&](int z) {
@@ -976,19 +978,50 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       for (int x = 0; x < nx_; x++) {
         const float px = minX + x * cell_;
         if (px < x0 - reach || px > x1 + reach) continue;
-        float across, wy;
-        if (!rv.nearest(px, pz, reach, &across, &wy)) continue;
+        float across, wy, at = 0;
+        Vector3 flow{};
+        if (!rv.nearest(px, pz, reach, &across, &wy, &flow, &at)) continue;
         size_t k = size_t(z) * size_t(nx_) + size_t(x);
         const float a = across / rv.half;
+        const Vector3 q = rv.path[size_t(at)];
+        const bool trails = !rv.back.empty() && (flow.x * (pz - q.z) - flow.z * (px - q.x)) * rv.trailSide > 0;
+        // A river lies in the bottom of its own valley. Beside a trail on a
+        // falling slope the land beyond it went on down, and its water stood
+        // on a ledge: so there the land comes up from the far bank to a low
+        // rise, and falls away behind that. (Not across the trail where it
+        // comes round again, a stream's gully or a lake, nor past the ends.)
+        if (!rv.rapid.empty() && !trails && a > 1) {
+          const float crest = rv.half + rv.bank + 10, past = std::max(0.0f, across - crest);
+          const float rise = 3.4f + 1.1f * std::sin(at * 0.11f) + 0.7f * std::sin(at * 0.27f + 2);
+          const float land = wy + 0.4f + rise * smoothstep(rv.half, crest, across) - 0.4f * (past - 8 * (1 - std::exp(-past / 8)));
+          const float w = smoothstep(halfW + 10, halfW + 30, d_[k]) * (1 - std::min(1.0f, g_[k])) * smoothstep(waterY, waterY + 3, h_[k]) *
+                          (1 - smoothstep(reach - 25, reach, across)) * smoothstep(0, 8, std::min(at, float(rv.path.size() - 1) - at));
+          if (land > h_[k]) h_[k] += (land - h_[k]) * w;
+        }
+        const float open = trails ? rv.along(rv.open, at) : 0.0f, back = open > 0 ? rv.along(rv.back, at) : banks;
+        if (across >= (open > 0 ? back : banks)) continue;
         // Bed: deepest in the middle; then up out of the water and the bank
         // steepening away from it, until it meets the land.
         float floor = a < 1 ? wy - 1.5f + 1.2f * a * a : wy - 0.3f + 18 * std::pow((across - rv.half) / rv.bank, 1.6f);
+        float hold = 0.3f;
+        if (!rv.rapid.empty()) {
+          // (The new ones: a strath a little over the water, for buildRivers'
+          // channel to be cut in; then a steep bank, or on the trail's side,
+          // where it lies open, a slope up to the trail's own level.)
+          const float past = std::max(0.0f, across - rv.half - 0.6f), up = std::min(1.0f, past / (back - rv.half - 0.6f));
+          const float steep = 18 * std::pow(past / rv.bank, 1.6f);
+          const float lip = std::max(0.0f, up - 0.9f) * 10;
+          const float slope = std::max(0.3f, rv.along(rv.rise, at) - kRiverCut - 0.2f) * up + 4 * lip * lip;
+          floor = wy + kRiverCut + steep + (slope - steep) * open;
+          hold = 0.3f - 0.2f * open;
+        }
         h_[k] = std::min(h_[k], floor);
         // Where the land beyond is lower than the water (the far side of a
         // river on a falling slope), a low bank holds it in, so its water
         // never stands out over the ground.
-        if (a >= 1 && across < rv.half + 0.6f * rv.bank) h_[k] = std::max(h_[k], wy + 0.4f + 0.3f * (across - rv.half));
-        r_[k] = std::max(r_[k], 1 - smoothstep(rv.half * 0.8f, reach, across));
+        if (a >= 1 && across < rv.half + 0.6f * rv.bank) h_[k] = std::max(h_[k], wy + 0.4f + hold * (across - rv.half));
+        r_[k] = std::max(r_[k], 1 - smoothstep(rv.half * 0.8f, rv.rapid.empty() ? banks : rv.half + 3.5f, across));
+        rl_[k] = std::max(rl_[k], 1 - smoothstep(rv.half * 0.8f, open > 0 ? back : banks, across));
         rw_[k] = std::max(rw_[k], wy);
       }
     });
@@ -1957,6 +1990,37 @@ void Terrain::buildRivers(const Biome& B) {
   // The rivers' water: a ribbon along each, a little wider than its bed so
   // the banks rise through its edges (the shoreline is where they cross).
   for (const River& rv : form.rivers) {
+    if (!rv.rapid.empty()) {
+      // A new one: a channel, as the streams are, with its own bed and
+      // banks: deep and wide in the pools, shallow over the rapids.
+      ChannelSpec spec;
+      spec.water = B.waterTop;
+      spec.lake = false, spec.river = true;
+      auto flush = [&] {
+        if (spec.line.size() > 24) addChannel(spec);
+        spec.line.clear(), spec.half.clear(), spec.cut.clear(), spec.depth.clear(), spec.bank.clear(), spec.level.clear(), spec.rapid.clear();
+      };
+      for (size_t i = 0; i + 1 < rv.path.size(); i++) {
+        const Vector3 a = rv.path[i], b = rv.path[i + 1];
+        const int steps = std::max(1, int(std::lround(std::hypot(b.x - a.x, b.z - a.z))));
+        for (int k = 0; k < steps; k++) {
+          const float f = float(k) / float(steps);
+          const Vector3 p = Vector3Lerp(a, b, f);
+          if (!inside(p.x, p.z, rv.half + rv.bank)) {
+            flush();
+            continue;
+          }
+          const float fast = rv.along(rv.rapid, float(i) + f);
+          spec.line.push_back(p), spec.level.push_back(p.y), spec.rapid.push_back(fast);
+          spec.half.push_back(rv.half * (1 - 0.12f * fast));
+          spec.cut.push_back(kRiverCut);
+          spec.depth.push_back(1.0f - 0.55f * fast);
+          spec.bank.push_back(1.6f);
+        }
+      }
+      flush();
+      continue;
+    }
     const float w = rv.half + 0.3f * rv.bank;
     bool have = false;
     Vector3 pl{}, pr{}, pc{};
@@ -2216,8 +2280,9 @@ float Terrain::carved(float x, float z, float S, float* near, float* waterY, flo
     const bool right = (pj.x - pi.x) * (z - pi.z) - (pj.z - pi.z) * (x - pi.x) < 0;
     const float a = std::sqrt(best), H = at(c.H), Bk = at(right ? c.Bk : c.BkL), W = c.p[i].y + (c.p[j].y - c.p[i].y) * bt;
     const float pr = channelProfile(a, H, W, Bk, at(c.wd), at(c.cut), S);
-    y = have ? std::min(y, pr) : pr;
-    have = true;
+    // (Past its banks it's the land's own height, S, which where another
+    // channel runs may be far under that one's bed: the grid is sunk there.)
+    if (a < H + Bk + 1) y = have ? std::min(y, pr) : pr, have = true;
     const float nr = a < H ? 1 + (1 - a / std::max(H, 0.01f)) : 1 - smoothstep(H, H + Bk + 0.6f, a);
     if (near && nr > *near) *near = nr;
     if (waterY && a < H + Bk + 1.5f) *waterY = std::max(*waterY, W);
@@ -2277,7 +2342,7 @@ void Terrain::addChannel(const ChannelSpec& spec) {
     const Vector3 ac = acrossAt(i);
     float g = FLT_MAX;
     for (float o : {-1.0f, -0.5f, 0.0f, 0.5f, 1.0f}) g = std::min(g, surfaceOn(h_, p[i].x + ac.x * o * H, p[i].z + ac.z * o * H));
-    W[i] = g - param(spec.cut, i, 0.45f);
+    W[i] = spec.level.size() == n0 ? spec.level[i] : g - param(spec.cut, i, 0.45f);
   }
   for (size_t i = 0; i < n0; i++) {
     const int gi = spec.group.size() == n0 ? spec.group[i] : 0;
@@ -2287,12 +2352,30 @@ void Terrain::addChannel(const ChannelSpec& spec) {
       if (spec.group.size() == n0 && spec.group[j] == gi) m = std::min(m, W[j]);
     W[i] = m;
   }
+  // (A stream that comes to a new river ends there, at its level.)
+  float joins = -FLT_MAX;
+  auto riverHere = [&](float x, float z) {
+    if (spec.river || riverAt(x, z) < 0.6f) return false;
+    for (const Channel& ch : chans_) {
+      if (!ch.river) continue;
+      float best = FLT_MAX;
+      size_t bi = 0;
+      for (size_t i = 0; i < ch.pts.size(); i++)
+        if (const float d = std::hypot(ch.pts[i].x - x, ch.pts[i].z - z); d < best) best = d, bi = i;
+      if (best < ch.half[bi] + 0.2f) {
+        joins = ch.pts[bi].y;
+        return true;
+      }
+    }
+    return false;
+  };
   const float reach0 = 2.0f;
   for (size_t i = 0; i < n0; i++) {
     if (!inside(p[i].x, p[i].z, reach0)) break;
     float w = std::min(W[i], lastW);
     bool last = false;
     if (spec.lake && w < waterY + 0.05f) w = waterY + 0.02f, last = true;  // (into a lake or the sea)
+    if (riverHere(p[i].x, p[i].z)) last = true;
     lastW = w;
     c.p.push_back({p[i].x, w, p[i].z});
     c.H.push_back(spec.half[i]);
@@ -2303,6 +2386,7 @@ void Terrain::addChannel(const ChannelSpec& spec) {
     flow.push_back(param(spec.flow, i, 0.0f));
     if (last) break;
   }
+  for (Vector3& q : c.p) q.y = std::max(q.y, joins);
   const size_t n = c.p.size();
   if (n < 2) return;
   const int id = int(cuts_.size());
@@ -2317,9 +2401,10 @@ void Terrain::addChannel(const ChannelSpec& spec) {
       if (i) along += std::hypot(c.p[i].x - c.p[i - 1].x, c.p[i].z - c.p[i - 1].z);
       if (group[i] > 0 || c.cut[i] <= 0.05f) continue;
       auto nz = [&](float scale, uint32_t k) { return 0.5f + 0.5f * std::clamp(fbm(along * scale, float(k) * 3.7f, sd + k, 2) * 1.6f, -1.0f, 1.0f); };
-      c.H[i] *= 0.55f + 0.9f * nz(0.13f, 1);
+      c.H[i] *= spec.river ? 0.82f + 0.36f * nz(0.05f, 1) : 0.55f + 0.9f * nz(0.13f, 1);
       c.Bk[i] *= 0.7f + 1.5f * nz(0.22f, 2);  // (mostly lying back: a step cut all along reads as a ditch)
       c.BkL[i] *= 0.7f + 1.5f * nz(0.22f, 3);
+      if (spec.river) continue;  // (its level is given)
       const float k = 0.5f + 0.8f * nz(0.12f, 4);
       // (A higher bank is the water lying lower in it.)
       const float more = c.cut[i] * (k - 1);
@@ -2328,6 +2413,7 @@ void Terrain::addChannel(const ChannelSpec& spec) {
     }
     for (size_t i = 1; i < n; i++)
       if (group[i] == 0 || group[i] != group[i - 1]) c.p[i].y = std::min(c.p[i].y, c.p[i - 1].y);  // (still never rising)
+    for (Vector3& q : c.p) q.y = std::max(q.y, joins);
   }
   cuts_.push_back(c);
   const Cut& cut = cuts_.back();
@@ -2572,10 +2658,12 @@ void Terrain::addChannel(const ChannelSpec& spec) {
     for (const Vector2& f : {cur[i - 1], cur[i], cur[i], cur[i - 1], cur[i], cur[i - 1]}) waterSoup_.uv.push_back(f);
     // (Marked, by a normal that points down, as a channel's: water_ps leaves it out where stream_sim.h's stands in for it.)
     waterSoup_.nrm.resize(waterSoup_.pos.size() - 6, Vector3{0, 0, 0});
-    waterSoup_.nrm.insert(waterSoup_.nrm.end(), 6, Vector3{0, -1, 0});
+    waterSoup_.nrm.insert(waterSoup_.nrm.end(), 6, Vector3{0, spec.river ? -2.0f : -1.0f, 0});
   }
   Channel ch;
   ch.pts = cut.p, ch.half = cut.H, ch.bank = cut.Bk, ch.group = group;
+  ch.river = spec.river;
+  if (spec.rapid.size() == n0) ch.rapid.assign(spec.rapid.begin(), spec.rapid.begin() + long(n));
   chans_.push_back(std::move(ch));
 }
 
@@ -2755,6 +2843,7 @@ float Terrain::crossFall(float s) const {
 float Terrain::roadDistAt(float x, float z) const { return sample(d_, x, z); }
 float Terrain::gullyAt(float x, float z) const { return sample(g_, x, z); }
 float Terrain::riverAt(float x, float z) const { return r_.empty() ? 0.0f : sample(r_, x, z); }
+float Terrain::riverLandAt(float x, float z) const { return rl_.empty() ? 0.0f : sample(rl_, x, z); }
 float Terrain::coastAt(float x, float z) const {
   if (cz_.empty() || !inside(x, z)) return -1;
   // (Nearest vertex, not blended: -1, 0..1 and 2+ are different things.)
