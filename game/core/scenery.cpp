@@ -276,6 +276,16 @@ bool cleared(float x, float z, float r) {
   return true;
 }
 
+// How far the highest of a model's feet (partBase) is over the land, where `m` has it.
+float hanging(const Terrain& t, const std::string& name, const Matrix& m) {
+  float hang = 0;
+  for (const Vector3& b : partBase(name)) {
+    Vector3 w = Vector3Transform(b, m);
+    hang = std::max(hang, w.y - t.surfaceAt(w.x, w.z));
+  }
+  return hang;
+}
+
 // Set a model down on the land: if any of its feet (partBase) would be in
 // the air, lower it till none is. A rock leans with the slope first.
 // false: it would have to sink more than half its height (a rock, three
@@ -295,11 +305,7 @@ bool settle(const Terrain& t, const std::string& name, Matrix& m) {
       m.m12 = at.x, m.m13 = at.y, m.m14 = at.z;
     }
   }
-  float hang = 0;
-  for (const Vector3& b : partBase(name)) {
-    Vector3 w = Vector3Transform(b, m);
-    hang = std::max(hang, w.y - t.surfaceAt(w.x, w.z));
-  }
+  const float hang = hanging(t, name, m);
   if (hang <= 0) return true;
   float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
   if (hang > (rock ? 0.75f : 0.5f) * partHeight(name) * scale + 0.05f) return false;
@@ -572,10 +578,11 @@ void standTree(Detail& d, TiledSoup& soup, const std::string& name, Vector3 p, f
   pc.yaw = yaw, pc.scale = sc, pc.tint = tint, pc.rank = 0, pc.reach = 1e5f, pc.whole = true;
   d.add(pc);
   d.spots.push_back({pc.at.x, pc.at.y, pc.at.z, partSize(name) * sc});
-  // Its bole, if it has one (tools/plants/build_boles.py: "oak_1" stands in "oakbole_1").
+  // Its bole, if it has one (tools/plants/build_boles.py: "oak_1" stands in "oakbole_1"). Its roots spread wider than
+  // the tree's own foot: on a bank too steep for them to reach the ground, the plain trunk stands as it did.
   if (const size_t cut = name.rfind('_'); cut != std::string::npos) {
     const std::string bole = name.substr(0, cut) + "bole" + name.substr(cut);
-    if (hasPart(bole)) {
+    if (hasPart(bole) && (!gLine.t || hanging(*gLine.t, bole, m) <= 0)) {
       pc.kind = d.kind(bole, false, true, 0, kBoleNear, kBoleLite);
       d.kinds[size_t(pc.kind)].bole = true;
       pc.reach = kBoleReach;
@@ -979,7 +986,7 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
     float bl = sec.outside < 0 ? sec.berm : 0.0f, br = sec.outside > 0 ? sec.berm : 0.0f;
     // (The groomed trail's lips: as a little berm each side, 8-14 cm up.)
     if (groomed) {
-      bl = std::max(bl, groomedLip(f, false)), br = std::max(br, groomedLip(f, true));  // (rut.h: the pressed snow carries them too)
+      bl = std::max(bl, groomedLip(t, s, road.lead, false)), br = std::max(br, groomedLip(t, s, road.lead, true));  // (rut.h: the pressed snow carries them too)
     }
     const float foot = -kTrailSink - 0.06f;  // just under the turf
     // The fringe (column 1, a berm's crest): where the ground beside the
@@ -4810,7 +4817,9 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
       }
       putBoth(soup, e.pos, sp);
     }
+    int spurEnd = 0;
     for (const auto& line : villageSpurs(st, road, t)) {
+      const float from = spurEnd++ ? l1 : l0;
       if (line.size() < 2) continue;
       std::vector<Vector3> right;
       for (size_t i = 0; i < line.size(); i++) {
@@ -4818,7 +4827,15 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
         Vector3 f = Vector3Normalize({b.x - a.x, 0, b.z - a.z});
         right.push_back({-f.z, 0, f.x});
       }
-      strip(line, right, false);
+      // (Square to the lane where it takes over from it: square to its own
+      // bend, a wedge of the ground showed through the join.)
+      const Vector3 square = road.at(from).right;
+      right[0] = Vector3Scale(square, Vector3DotProduct(square, right[0]) < 0 ? -1.0f : 1.0f);
+      // (And lapped a hand's width over the lane's end: the two lie at
+      // slightly different heights, which left a hairline of ground.)
+      std::vector<Vector3> lapped = line;
+      lapped[0] = Vector3Subtract(lapped[0], Vector3Scale(Vector3Normalize({line[1].x - line[0].x, 0, line[1].z - line[0].z}), 0.2f));
+      strip(lapped, right, false);
     }
     // On the coast, a fishing village (Coastline::harbour): the land falls
     // from its street to a cove, and a lane goes down to the harbour, its
@@ -9037,8 +9054,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     if (!trail) return false;
     const float rd = t.roadDistAt(x, z);
     if ((rd <= 4 ? !road.ways.empty() || !road.paths.empty() : !road.paths.empty()) && road.wayDist(x, z) < 0.16f + 0.2f * hash01(int(x * 9), int(z * 9), 6197u)) return true;
+    // (Where the wheels run; past that it's bare or not as trail_wear.h draws it.)
+    if (rd < t.cell() + 2.5f && trailDist(road, t, x, z) < kTrailLine / 2 + (gTrailNew && !B.snowy ? 0.1f : 0.3f)) return true;
     if (rd > 4) return false;
-    if (rd < 2 && trailDist(road, t, x, z) < kTrailLine / 2 + 0.3f) return true;
     // (Off the obstacle itself and a stride either side of it, not the
     // whole 8 m across: that left a bare apron round every one.)
     if (rd > 1.8f) return false;
@@ -9052,7 +9070,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // (A berm's face is ridden bare to near its crest.)
     if (rd < kBermCrest - 0.1f && t.earthAt(x, z) > 0.07f + 0.3f * hash01(int(x * 9), int(z * 9), 6173u)) return true;
     return false;
-  });
+  }, [&](float x, float z) { return trailDist(road, t, x, z); });
   if (trail) {
     const auto from = std::chrono::steady_clock::now();
     out.perches = findPerches(c, road, t, out.detail, lying, out.treeSpots);

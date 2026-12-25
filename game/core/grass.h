@@ -121,9 +121,11 @@ bool grassIn(BiomeId b);
 
 // CPU only. scatter: the scenery's (x, z, radius) of each rock and plant,
 // which the grass keeps out from under; keepOff: anywhere else it mustn't
-// grow (a trail's worn line, measured exactly; a village's lanes).
+// grow (a trail's worn line, measured exactly; a village's lanes); lineDist:
+// how far a point is from the trail's line, exactly (else the grid's figure).
 Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std::vector<Vector4>& scatter,
-                 const std::function<bool(float, float)>& keepOff = nullptr);
+                 const std::function<bool(float, float)>& keepOff = nullptr,
+                 const std::function<float(float, float)>& lineDist = nullptr);
 
 // The clump every instance draws, full or (further off) lite or far (built and sent on first use).
 const Mesh& grassClump(int lod = 0);  // 0 full, 1 lite, 2 far
