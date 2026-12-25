@@ -159,6 +159,7 @@ class Terrain {
   float roadDistAt(float x, float z) const;  // metres from the road's centre line
   float roadSAt(float x, float z) const;     // course distance of the nearest bit of road
   float gullyAt(float x, float z) const;     // 0..1: how far down a stream's gully this is
+  float riverLandAt(float x, float z) const;  // the same out over all the land that lies back to it (nothing's built or walled there)
   float riverAt(float x, float z) const;     // 0..1: how near a river's water (1 in it, 0 past its banks)
   // On a coast (Coastline): -1 inland of the trail, 0..1 on the way out
   // from it to the cliff edge, 2 + how sandy (0..1) past the edge. 
@@ -267,7 +268,7 @@ class Terrain {
   float surfaceOn(const std::vector<float>& h, float x, float z) const;
   int nx_, nz_;
   float cell_;
-  std::vector<float> h_, d_, s_, g_, r_;
+  std::vector<float> h_, d_, s_, g_, r_, rl_;
   // Worn by the weather (erosion.h): -1 on a spur's crest .. 1 down a gully, 0 unworn.
   std::vector<float> crease_;
   // Across a coast (cliffs): -1 inland of the trail, 0..1 from the trail

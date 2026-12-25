@@ -965,6 +965,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   // Rivers: each its channel, a metre and a half deep in the middle, and
   // its banks running up from the water to the land.
   r_.assign(N, 0);
+  if (!form.rivers.empty()) rl_.assign(N, 0);
   rw_.assign(N, -FLT_MAX);
   for (const River& rv : form.rivers) {
     const float banks = rv.half + rv.bank, reach = rv.back.empty() ? banks : std::max(banks, *std::max_element(rv.back.begin(), rv.back.end()));
@@ -1006,6 +1007,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         // never stands out over the ground.
         if (a >= 1 && across < rv.half + 0.6f * rv.bank) h_[k] = std::max(h_[k], wy + 0.4f + hold * (across - rv.half));
         r_[k] = std::max(r_[k], 1 - smoothstep(rv.half * 0.8f, rv.rapid.empty() ? banks : rv.half + 3.5f, across));
+        rl_[k] = std::max(rl_[k], 1 - smoothstep(rv.half * 0.8f, open > 0 ? back : banks, across));
         rw_[k] = std::max(rw_[k], wy);
       }
     });
@@ -2827,6 +2829,7 @@ float Terrain::crossFall(float s) const {
 float Terrain::roadDistAt(float x, float z) const { return sample(d_, x, z); }
 float Terrain::gullyAt(float x, float z) const { return sample(g_, x, z); }
 float Terrain::riverAt(float x, float z) const { return r_.empty() ? 0.0f : sample(r_, x, z); }
+float Terrain::riverLandAt(float x, float z) const { return rl_.empty() ? 0.0f : sample(rl_, x, z); }
 float Terrain::coastAt(float x, float z) const {
   if (cz_.empty() || !inside(x, z)) return -1;
   // (Nearest vertex, not blended: -1, 0..1 and 2+ are different things.)

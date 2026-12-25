@@ -4613,7 +4613,7 @@ float houseSite(const Terrain& t, Vector3 q, Vector3 from, float relief = 0.7f) 
       float h = t.heightAt(q.x + dx, q.z + dz);
       lo = std::min(lo, h), hi = std::max(hi, h);
     }
-  if (hi - lo > relief || lo < t.waterY + 1 || t.riverAt(q.x, q.z) > 0.01f) return NAN;
+  if (hi - lo > relief || lo < t.waterY + 1 || t.riverLandAt(q.x, q.z) > 0.01f) return NAN;
   for (float f = 0.15f; f < 0.9f; f += 0.15f) {
     float x = from.x + (q.x - from.x) * f, z = from.z + (q.z - from.z) * f;
     float sight = from.y + 1.5f + (lo + 2.0f - from.y - 1.5f) * f;  // eye to the house's middle
@@ -5179,7 +5179,7 @@ std::vector<Scenery::Farm> planFarms(const Course& c, const Road& road, const Te
         break;
       }
       // Not through water, and (on a trail) never across the trail.
-      if (t.riverAt(v.x, v.z) > 0.05f || t.surfaceAt(v.x, v.z) < t.waterY + 0.3f) ok = false;
+      if (t.riverLandAt(v.x, v.z) > 0.05f || t.surfaceAt(v.x, v.z) < t.waterY + 0.3f) ok = false;
       if (trail && t.roadDistAt(v.x, v.z) < hw + 8) ok = false;
       if (!trail && d < len - 12 && t.roadDistAt(v.x, v.z) < hw + 4) ok = false;  // (another leg of the road)
       if (townDist(towns, v.x, v.z) < 6) ok = false;  // (nor through a town's wall)
@@ -5483,7 +5483,7 @@ void stoneWalls(const Course& c, const Road& road, const Terrain& t, const Biome
   auto allowed = [&](float x, float z) {
     if (!t.inside(x, z, 8)) return false;
     const float y = t.surfaceAt(x, z);
-    if (y < t.waterY + 1.0f || t.riverAt(x, z) > 0.05f) return false;
+    if (y < t.waterY + 1.0f || t.riverLandAt(x, z) > 0.05f) return false;
     // By the hillside's slope over 20 m, not the ground's under the wall:
     // a wall crosses a gully, down one side and up the other. (By the
     // point's own slope, the worn hillsides' gully sides (erosion.h)
@@ -5506,7 +5506,7 @@ void stoneWalls(const Course& c, const Road& road, const Terrain& t, const Biome
     const float rd = trailDist(x, z);
     if (rd < hw + 1.7f) return WallCut::Gate;
     if (gLine.onLane(x, z, 1.5f)) return WallCut::Gap;
-    if (t.riverAt(x, z) > 0.02f || t.channelAt(x, z) > 0.15f || t.surfaceAt(x, z) < t.waterY + 0.6f) return WallCut::Gap;
+    if (t.riverLandAt(x, z) > 0.02f || t.channelAt(x, z) > 0.15f || t.surfaceAt(x, z) < t.waterY + 0.6f) return WallCut::Gap;
     if (rd < 80) {
       const float s = t.roadSAt(x, z);
       if (F.bridgeAt(s, 12) || F.weight(Setting::Village, s) > 0) return WallCut::Gap;
