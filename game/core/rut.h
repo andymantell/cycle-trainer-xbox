@@ -48,6 +48,8 @@ RutGround rutGround(const Stage& st, float s);
 // (scenery.cpp trailSurface, and over it here): as a berm's share, 0.02..0.2,
 // half of it metres high. f: the road point's index (s + Road::lead).
 float groomedLip(float f, bool right);
+// The same at s metres along, and none on or beside a village's lane.
+float groomedLip(const Terrain& t, float s, float lead, bool right);
 
 // The surface's height over the rut's floor at `off` metres right of the
 // riding line, s along: fresh, or once the wheel has been. (For the mesh,

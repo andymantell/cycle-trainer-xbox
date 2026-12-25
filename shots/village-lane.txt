@@ -1,0 +1,2 @@
+lane-leave --view chase --bike mtb --mode rolling --biome winter --seed 6 --s 878
+lane-join --view chase --bike mtb --mode rolling --biome winter --seed 6 --s 664
