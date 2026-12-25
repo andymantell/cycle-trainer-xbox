@@ -41,8 +41,12 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("plants written down but not lit (timing only)", "plantlight", [](ProbeSwitches& s) { s.plantLight = kPlantsThin; });
     add("plants with no light or textures (timing only)", "plantlight", [](ProbeSwitches& s) { s.plantLight = kPlantsFlat; });
     add("plants lit once a pixel, as it is", "plantlight", [](ProbeSwitches& s) { s.plantLight = kPlantsOnce; });
-    add("plants lit as they are drawn, 100% resolution", "plantlight", [](ProbeSwitches& s) { s.plantLight = kPlantsEach, s.scale = 1.0f; });
-    add("plants lit once a pixel, 100% resolution", "plantlight", [](ProbeSwitches& s) { s.plantLight = kPlantsOnce, s.scale = 1.0f; });
+    // (In turn, and twice: what one gains is about as much as two readings of the same can differ by.)
+    for (const char* turn : {"", ", again"}) {
+      add((std::string("plants lit as they are drawn, 100% resolution") + turn).c_str(), "plantlight", [](ProbeSwitches& s) { s.plantLight = kPlantsEach, s.scale = 1.0f; });
+      add((std::string("plants by a shader of their own, 100% resolution") + turn).c_str(), "plantlight", [](ProbeSwitches& s) { s.plantLight = kPlantsOwn, s.scale = 1.0f; });
+      add((std::string("plants lit once a pixel, 100% resolution") + turn).c_str(), "plantlight", [](ProbeSwitches& s) { s.plantLight = kPlantsOnce, s.scale = 1.0f; });
+    }
     add("trees' shadows at full detail (as before)", "trees shadows", [](ProbeSwitches& s) { s.treeShadowLevels = 1; });
     add("trees' shadows lighter still (levels at 1/4)", "trees shadows", [](ProbeSwitches& s) { s.treeShadowLevels = 0.25f; });
     add("no boulders (the instanced rocks)", "detail rocks", [](ProbeSwitches& s) { s.boulders = false; });
