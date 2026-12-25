@@ -768,12 +768,14 @@ float softLit(int c, float2 uv, float z, float3 n, float dither) {
     const float d = z + dot(o, dz) - shadowMap.SampleLevel(linearWrap, float3(uv + o * shadowTexel, c), 0);
     [flatten] if (d > 0.0) far += d, hits += 1.0;
   }
-  [branch] if (hits < 0.5) return 1.0;
-  const float r = clamp(far / hits / max(cascadeBias[c], 1e-9) * perM, kSoftLeast, kSoftMost);
-  float lit = 0.0;
-  [unroll] for (int k = 0; k < 12; k++) {
-    const float2 o = spiral(k, 12, turn) * r;
-    lit += shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv + o * shadowTexel, c), z + dot(o, dz));
+  float lit = 12.0;
+  [branch] if (hits > 0.5) {
+    const float r = clamp(far / hits / max(cascadeBias[c], 1e-9) * perM, kSoftLeast, kSoftMost);
+    lit = 0.0;
+    [unroll] for (int k = 0; k < 12; k++) {
+      const float2 o = spiral(k, 12, turn) * r;
+      lit += shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv + o * shadowTexel, c), z + dot(o, dz));
+    }
   }
   return lit / 12.0;
 }
@@ -815,9 +817,15 @@ float shadowFrom(float3 world, float3 n, float2 pixel, out float blocker) {
 #else
   float rider = riderLit(world, n, slope);
 #endif
+  // Which map, and where in it. (Found first and read once below: the filters
+  // copied out for each map made a shader that the build server's WARP drew
+  // in wrong colours.)
+  int at = -1;
+  float2 uvAt = 0.0;
+  float zAt = 0.0, edgeAt = 0.0;
   [unroll] for (int c = 0; c < 3; c++) {
     float texel = cascadeTexel[c];
-    if (texel <= 0.0) continue;
+    if (at >= 0 || texel <= 0.0) continue;
     // A texel's push along the normal, and the depth bias in texels.
     float3 p = world + n * texel * 1.5;
     float4 lp = mul(cascadeVP[c], float4(p, 1.0));
@@ -826,19 +834,21 @@ float shadowFrom(float3 world, float3 n, float2 pixel, out float blocker) {
     float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
     if (edge <= 0.0 || ndc.z >= 1.0) continue;
     if (c < 2 && edge < 0.06 && dither > edge / 0.06) continue;
-    float z = ndc.z - cascadeBias[c] * texel * (1.0 + 3.0 * slope);
-#ifdef IMPOSTOR_PASS
-    float lit = mapLit(c, uv, z);
-#else
-    float lit;
-    [branch] if (pcfLite < 0.0) lit = softLit(c, uv, z, n, dither);
-    else lit = mapLit(c, uv, z);
-#endif
-    [branch] if (lit < 0.999) blocker = max(z - shadowMap.SampleLevel(linearWrap, float3(uv, c), 0), 0.0) / max(cascadeBias[c], 1e-9);
-    lit = lerp(1.0, lit, farMapKeep(c, edge));
-    return min(lit, rider);
+    at = c, uvAt = uv, edgeAt = edge;
+    zAt = ndc.z - cascadeBias[c] * texel * (1.0 + 3.0 * slope);
   }
-  return rider;
+  float lit = 1.0;
+  [branch] if (at >= 0) {
+#ifdef IMPOSTOR_PASS
+    lit = mapLit(at, uvAt, zAt);
+#else
+    [branch] if (pcfLite < 0.0) lit = softLit(at, uvAt, zAt, n, dither);
+    else lit = mapLit(at, uvAt, zAt);
+#endif
+    [branch] if (lit < 0.999) blocker = max(zAt - shadowMap.SampleLevel(linearWrap, float3(uvAt, at), 0), 0.0) / max(cascadeBias[at], 1e-9);
+    lit = lerp(1.0, lit, farMapKeep(at, edgeAt));
+  }
+  return min(lit, rider);
 }
 float shadow(float3 world, float3 n, float2 pixel) {
   float blocker;
