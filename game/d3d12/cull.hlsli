@@ -78,7 +78,9 @@ float standing(uint tint, float dist) {
 }
 
 // How far the wind, and near the camera the bike, may move something from
-// where it was built (world.hlsli swayedAt).
-float swayPad(float3 c, float r) { return length(c - eye.xyz) < r + 25.0 ? look.z : look.y; }
+// where it was built (world.hlsli swayedAt); and near it the trees' leaves,
+// turning on their twigs as far out as core/detail.h kTreeSpray, 25 m across
+// the ground (detail.hlsli leafFlutter), so a little further on a slope.
+float swayPad(float3 c, float r) { return length(c - eye.xyz) < r + 32.0 ? look.z : look.y; }
 
 static const uint kArgsStride = 20;  // D3D12_DRAW_INDEXED_ARGUMENTS

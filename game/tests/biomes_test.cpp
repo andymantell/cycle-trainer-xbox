@@ -460,13 +460,15 @@ void testSakura() {
       if (bike == Bike::Mtb) {
         int filled = 0, over = 0;
         for (const Scenery::House& g : s.things) {
-          if (g.name != "torii" || st->terrain->roadDistAt(g.p.x, g.p.z) > 2) continue;
+          if (g.name.rfind("torii", 0) != 0 || st->terrain->roadDistAt(g.p.x, g.p.z) > 2) continue;
           over++;
           bool in = false;
           for (const Scenery::House& q : s.things) in = in || (q.name.rfind("yoshino_", 0) == 0 && std::hypot(q.p.x - g.p.x, q.p.z - g.p.z) < 7.5f);
+          // (Nor does a cedar stand between its pillars, or on their stones.)
+          for (const Scenery::House& q : s.things) in = in || (q.name.rfind("sugi_", 0) == 0 && std::hypot(q.p.x - g.p.x, q.p.z - g.p.z) < 2.6f);
           filled += in;
         }
-        CHECK(over >= 4 && filled == 0, "%d of the trail's %d gates have a cherry growing into them", filled, over);
+        CHECK(over >= 4 && filled == 0, "%d of the trail's %d gates have a cherry or a cedar growing into them", filled, over);
       }
       CHECK(count(s, "lantern") >= 8, "%d stone lanterns", count(s, "lantern"));
       CHECK(count(s, "pine_") + count(s, "cottage") == 0, "nothing from the Alps");
@@ -757,9 +759,9 @@ void testShrubs() {
     // None of it stands on a berm or a jump's earth, or in one of the trail's obstacles.
     for (const Scenery::House& h : s.things) {
       const bool post = h.name.rfind("trailpost_", 0) == 0;
-      if (!post && h.name != "torii" && h.name.rfind("lantern", 0) != 0 && h.name.rfind("boardwalk_", 0) != 0 && h.name != "trailhead") continue;
+      if (!post && h.name.rfind("torii", 0) != 0 && h.name.rfind("lantern", 0) != 0 && h.name.rfind("boardwalk_", 0) != 0 && h.name != "trailhead") continue;
       const float e = st->terrain->earthAt(h.p.x, h.p.z), at = st->terrain->roadSAt(h.p.x, h.p.z);
-      CHECK(e < (h.name == "torii" ? 0.13f : 0.05f), "%s: a %s on %.2f m of a berm or jump at %.0f m", biomeKey(w.b), h.name.c_str(), e, at);
+      CHECK(e < (h.name.rfind("torii", 0) == 0 ? 0.13f : 0.05f), "%s: a %s on %.2f m of a berm or jump at %.0f m", biomeKey(w.b), h.name.c_str(), e, at);
       const Obstacle* ob = obstacleAt(st->course, at, 1);
       if (post || h.name.rfind("boardwalk_", 0) == 0) CHECK(!ob, "%s: a %s in an obstacle at %.0f m", biomeKey(w.b), h.name.c_str(), at);
       // (The boards lie on the trail, not half buried in its crown, and within a step of it.)

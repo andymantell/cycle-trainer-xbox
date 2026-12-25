@@ -278,7 +278,7 @@ constexpr float kFarAux = 65000.0f;
 // Motion blur (mblur_cs): a 108 degree shutter (open 0.3 of the frame), the
 // longest streak (pixels at 1080p) and the samples along it.
 constexpr float kShutter = 0.3f, kBlurLongest = 24.0f;  // (0.5 and 40 smeared the near ground in the chase view: Xbox 865a8a0)
-constexpr int kBlurSamples = 10;
+constexpr int kBlurSamples = 16;  // (the most: one every 1.5 pixels)
 // The light shafts (shafts_ps): how far out each ray is marched (m), the
 // haze's density (per metre, times Light::haze; more with the sun low,
 // below 20 deg: the dust and damp of a morning or evening), and their strength.
@@ -4522,7 +4522,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     static const WindMap open;  // (no stage's: the wind the same everywhere)
     (v.windMap ? *v.windMap : open).around(v.cam.position.x, v.cam.position.z, cb.windTops, cb.windNear, cb.windSpot);
     cb.windSpot[2] = 1 / WindMap::kApart;
-    cb.windSpot[3] = gOneWind ? 1.0f : 0.0f;
+    cb.windSpot[3] = !gOneWind ? 0.0f : gLeafFlutter ? 2.0f : 1.0f;  // (2: the leaf clumps flutter, detail.hlsli)
   }
   put3(cb.sunColor, light.sunColor);
   cb.shadowTexel = 1.0f / float(shadowSize_);

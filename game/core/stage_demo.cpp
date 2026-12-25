@@ -31,7 +31,7 @@
 #include "today.h"
 #include "training.h"
 
-const char* const kDemoOptionNames[] = {"--leaves", "--leaf-edges", "--gpu-cull", "--patch-error", "--mesh-error", "--deadwood",
+const char* const kDemoOptionNames[] = {"--leaves", "--leaf-edges", "--leaf-flutter", "--leaf-reach", "--gpu-cull", "--patch-error", "--mesh-error", "--deadwood",
                                         "--mode", "--seed", "--biome", "--weather", "--bike", "--quality", "--friend",
                                         "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--streams", "--grass", "--flowers", "--grass-reach", "--grass-cull", "--grass-fine", "--grass-first", "--ground-reads", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--boles", "--moss", "--walls", "--trail", "--trail-look", "--ruts", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--wind", "--crags", "--still", "--rider-mud", nullptr};
 
@@ -103,6 +103,8 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--leaf-light") o.leafLight = v != "off";
   else if (key == "--leaves") o.leafSprays = o.leafEdges = v != "cards";
   else if (key == "--leaf-edges") o.leafEdges = v != "off";
+  else if (key == "--leaf-flutter") o.leafFlutter = v != "off";
+  else if (key == "--leaf-reach") o.leafReach = float(std::atof(v.c_str()));
   else if (key == "--wet-mirror") o.wetMirrors = v != "off";
   else if (key == "--light-moves") o.lightMoves = v != "off";
   else if (key == "--fronts") o.fronts = v == "off" ? 0 : v == "ahead" ? 2 : v == "behind" ? 3 : 1;
@@ -234,6 +236,8 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gLeafLight = o.leafLight;
   gLeafSprays = o.leafSprays;
   gLeafEdgeFade = o.leafEdges;
+  gLeafFlutter = o.leafFlutter;
+  gTreeSpray = o.leafReach > 0 ? o.leafReach : kTreeSpray;
   gWetMirrors = o.wetMirrors;
   gLightMoves = o.lightMoves;
   gWeatherFronts = o.fronts;
@@ -743,6 +747,8 @@ StageShot StageDemo::shot(int w, int h) {
     gLeafLight = sw.leafLight && o_.leafLight;
     gLeafSprays = sw.leafSprays && o_.leafSprays;
     gLeafEdgeFade = sw.leafEdges && o_.leafEdges;
+    gLeafFlutter = sw.leafFlutter && o_.leafFlutter;
+    gTreeSpray = sw.leafReach > 0 ? sw.leafReach : o_.leafReach > 0 ? o_.leafReach : kTreeSpray;
     gWetMirrors = sw.wetMirrors && o_.wetMirrors;
     gDetailNear = sw.detailNear > 0 ? sw.detailNear : (o_.detailNear > 0 ? o_.detailNear : kDetailNear);
     gDetailLite = sw.detailLite > 0 ? sw.detailLite : (o_.detailLite > 0 ? o_.detailLite : kDetailLite);

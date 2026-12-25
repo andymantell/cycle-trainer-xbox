@@ -161,7 +161,7 @@ cbuffer Frame : register(b0) {
   // The one wind (core/wind.h; wind.hlsli). windNow: the way the air moves
   // (x, z), its mean speed (m/s), how gusty (0..1); windSpot: the first of
   // the 4 x 4 points round the camera its shelter is known at (x, z), 1 /
-  // how far apart they are, on (0: --wind old); windTops, windNear: how much
+  // how far apart they are, on (0: --wind old; 2: leaves flutter too); windTops, windNear: how much
   // of it gets there at the tree tops and near the ground, a row per z.
   float4 windNow;
   float4 windSpot;

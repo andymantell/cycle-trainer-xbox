@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "leaf_sprays.h"
 #include "view.h"
 #include "wind.h"
 
@@ -61,6 +62,8 @@ CullView cullViewOf(const Matrix& viewProj, Vector3 eye, float reach) {
   // each way in x and z; and 0.45 of the wake's push, up to a metre or so,
   // and some of it down.)
   v.look[1] = gOneWind ? kSwayMost : 0.32f, v.look[2] = v.look[1] + 0.68f;
+  // (And the leaves of the trees close by turning on their twigs.)
+  if (gOneWind && gLeafFlutter) v.look[2] += kFlutterMost;
   return v;
 }
 
