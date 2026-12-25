@@ -1545,6 +1545,11 @@ void Renderer::addWorldPipelines(int samples) {
     // discard: dense woods, Xbox 0.1.399, scene +1.8 ms with the pre-pass.)
     e.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_EQUAL;
     pipes_.add(e, &worldEqPso_[samples], "world pipeline (after the pre-pass)", false);
+    for (const MeshLook l : {MeshLook::Plants, MeshLook::Things, MeshLook::Land}) {
+      D3D12_GRAPHICS_PIPELINE_STATE_DESC sh = e;
+      sh.PS = shortShader(l);
+      pipes_.add(sh, &worldEqShort_[int(l)][samples], "world's short pipeline (after the pre-pass)", false);
+    }
     // What is between poses: all three again with its own vertex shaders.
     D3D12_GRAPHICS_PIPELINE_STATE_DESC m = d;
     m.VS = e.VS = code(g_world_morph_vs, sizeof g_world_morph_vs);
@@ -5439,6 +5444,21 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
           if (!set) list_->SetPipelineState((k ? morphEqShort_[k] : morphEqPso_)[s].Get()), set = true;
           put(sd);
         }
+      }
+      // (For timing: what each shader really drew, in the log when the switch changes.)
+      static int said = -1;
+      if (said != gShortShaders * 1000 + int(sceneDraws_.size() > 0)) {
+        said = gShortShaders * 1000 + int(sceneDraws_.size() > 0);
+        std::string line = "short shaders " + std::to_string(gShortShaders) + ", draws (thousand triangles) by the long one, plants', things', land's:";
+        for (int k = 0; k < kLooks; k++) {
+          int draws = 0, detail = 0;
+          long tris = 0;
+          for (const SceneDraw& sd : sceneDraws_)
+            if (!sd.ghost && shortBy(sd.morph ? morphEqShort_ : worldEqShort_, sd.look, false) == k) draws++, tris += sd.count / 3;
+          for (const DetailDraw& g : detailDraws_) detail += shortBy(g.pre && detailPre ? detailEqShort_ : detailShort_, g.look, true) == k;
+          line += " " + std::to_string(draws) + " (" + std::to_string(tris / 1000) + ") + " + std::to_string(detail) + " instanced;";
+        }
+        loadMark(line);
       }
       list_->SetPipelineState(worldPso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
