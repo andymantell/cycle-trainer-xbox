@@ -2753,7 +2753,7 @@ namespace {
 // and all. What doesn't fit is drawn as it came.
 constexpr UINT kCullInstances0 = 32768;
 constexpr UINT kCullIndexBytes = 8u << 20;  // 16-bit: 1.4M triangles
-constexpr UINT kCullPatchBytes = 8u << 20;  // of the models in patches: 1.4M triangles too, of which most are only room (cullPatches)
+constexpr UINT kCullPatchBytes = 16u << 20;  // of the models in patches: 2.8M triangles, of which most are only room (cullPatches)
 constexpr UINT kCullMostDraws = 4096;
 constexpr UINT kCullWorkBytes = 768u << 10;
 constexpr UINT kDrawArgs = UINT(sizeof(D3D12_DRAW_INDEXED_ARGUMENTS));
@@ -2894,6 +2894,23 @@ long Renderer::cullPatches(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view,
   constexpr UINT kPatchIndexBytes = UINT(kPatchCorners) * 2, kRecordBytes = 32, kSliceBytes = 16;
   uint8_t* work = c.mapped[slot];
   const Vector3 eye{v.eye[0], v.eye[1], v.eye[2]};
+  // In view, and not wholly the next level's (world.hlsli lodOut, measured across the ground).
+  auto drawn = [&](const DetailDraw& d, Vector3 at, float size) {
+    if (d.lod[1] < 0 && d.lod[2] > 0 && std::hypot(at.x - eye.x, at.z - eye.z) > -d.lod[1] * (1 + d.lod[2])) return false;
+    return ballKept(v, at, d.patches->reach * size);
+  };
+  // Among many great trees all of it may not fit: then all are drawn a little coarser alike, rather than the last ones not at all.
+  PatchView all = pv;
+  for (int tries = 0; tries < 24; tries++) {
+    UINT64 room = 0;
+    for (const DetailDraw& d : draws)
+      for (UINT i = 0; i < d.count; i++) {
+        const Vector3 at{d.at[i].x, d.at[i].y, d.at[i].z};
+        if (drawn(d, at, d.at[i].w)) room += UINT64(std::max(patchesWanted(all, d.patches->patches, d.patches->reach, Vector3Distance(at, eye), d.at[i].w), 1)) * kPatchIndexBytes;
+      }
+    if (c.patchTop + room <= kCullPatchBytes) break;
+    all.scale *= 0.85f;
+  }
   std::vector<DetailDraw> out;
   std::vector<UINT> records;  // each instance's place in `work`, and how many patches it may want
   UINT slices = 0;            // the slices of these still to be written
@@ -2905,11 +2922,8 @@ long Renderer::cullPatches(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view,
     for (UINT i = 0; i < d.count; i++) {
       const Vector3 at{d.at[i].x, d.at[i].y, d.at[i].z};
       const float size = d.at[i].w;
-      // Wholly the next level's (world.hlsli lodOut, measured across the ground).
-      if (d.lod[1] < 0 && d.lod[2] > 0 && std::hypot(at.x - eye.x, at.z - eye.z) > -d.lod[1] * (1 + d.lod[2])) continue;
-      if (!ballKept(v, at, d.patches->reach * size)) continue;
-      // (Short of room: coarser, till it fits.)
-      PatchView want = pv;
+      if (!drawn(d, at, size)) continue;
+      PatchView want = all;
       UINT n = 0;
       const float far0 = Vector3Distance(at, eye);
       for (;; want.scale *= 0.5f) {

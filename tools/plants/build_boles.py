@@ -111,9 +111,6 @@ TREES = {
     # Umbrella thorn: a hard fissured trunk, ribbed below its limbs.
     "tortilis": dict(scan="bark_willow_02", of=bvt, fit=True, relief=0.045, twist=0.25, roots=((5, 8), (0.1, 0.3), (0.16, 0.28), (0.1, 0.34)),
                      flutes=((0.03, 0.08), (0.2, 0.36)), burrs=((1, 4), (0.04, 0.1), (0.1, 0.18)), scars=((1, 4), (0.06, 0.11), 0.04), lumps=(0.07, 0.035)),
-    # Utah juniper: shredding strips on a twisted trunk, half of it dead wood's hollows.
-    "osteo": dict(scan="chinese_cedar_bark", of=bct, fit=True, relief=0.06, twist=-1.5, roots=((5, 9), (0.1, 0.32), (0.15, 0.28), (0.12, 0.4)),
-                  flutes=((0.04, 0.11), (0.16, 0.3)), burrs=((1, 4), (0.04, 0.09), (0.09, 0.18)), scars=((1, 4), (0.06, 0.11), 0.035), lumps=(0.06, 0.02)),
     # Pinyon: small rough scales on a crooked stem.
     "edulis": dict(scan="pine_bark", of=bct, fit=True, relief=0.035, roots=((5, 8), (0.1, 0.28), (0.16, 0.28), (0.1, 0.32)),
                    flutes=((0.02, 0.05), (0.25, 0.45)), burrs=((0, 3), (0.03, 0.07), (0.08, 0.16)), scars=((2, 5), (0.05, 0.1), 0.035), lumps=(0.06, 0.03)),
@@ -173,6 +170,7 @@ class Bole:
         self.wraps, tall = kind.get("wraps", WRAPS), kind.get("top", TOP)
         sk = sk or bo.grow(P)
         trunk = sk[stem]["secs"]
+        self.slim = bool(kind.get("fit"))
         self.knuckle = 1  # (how tall a short trunk's closed end is)
         if kind.get("fit"):
             self.knuckle = min(1, max(0.35, float(trunk[-1][2]) / 0.3))
@@ -246,7 +244,10 @@ class Bole:
             out = out + 0.5 * lr * np.exp(-((off / (1.25 * lr)) ** 2)) * (along > 0)
         if self.head:
             k = self.knuckle
-            out = np.maximum(out, 0.008) + (0.02 + 0.24 * rough(q * 4.1, self.seed + 5)) * r * np.exp(-(((y - self.end + 0.1 * k) / (0.55 * k)) ** 2))
+            if self.slim:  # (its wide foot draws in towards the limbs: it bellied out below them like an onion)
+                t = np.clip(y / self.end / 0.75, 0, 1)
+                out = out * (1 - 0.92 * t * (2 - t))
+            out = np.maximum(out, 0.008) + (0.02 + (0.07 if self.slim else 0.24) * rough(q * 4.1, self.seed + 5)) * r * np.exp(-(((y - self.end + 0.1 * k) / (0.55 * k)) ** 2))
             cap = np.sqrt(np.clip(1 - (np.maximum(y - self.end + 0.2 * k, 0) / (0.6 * k)) ** 2, 0, 1))
             out = (r + out) * cap - r
         else:

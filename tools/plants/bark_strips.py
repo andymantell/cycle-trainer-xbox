@@ -194,7 +194,7 @@ STRIPS = [
 # whole scan to its height, with no relief of the shader's (the furrows are in the mesh).
 BOLES = {"oak": 2, "oakau": 2, "beech": 2, "beechau": 2, "hornbeam": 2, "hornbeamau": 2, "maple": 2, "mapleau": 2, "sequoia": 4, "radiata": 2,
          "spruce": 2, "larch": 2, "sugi": 2, "nordpine": 2, "corsican": 1,
-         "olivetree": 2, "ccypress": 2, "umbrella": 1, "yoshino": 2, "tortilis": 2, "osteo": 2, "edulis": 2,
+         "olivetree": 2, "ccypress": 2, "umbrella": 1, "yoshino": 2, "tortilis": 2, "edulis": 2,
          "gavilan": 2, "virola": 2, "ceiba": 4, "almendro": 4}  # (atlas: how many times round, as build_boles.py wraps)
 
 # Drawn in grey (the scan's luminance, coloured by the strip's mean): the stand-in scans, whose own

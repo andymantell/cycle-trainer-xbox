@@ -110,7 +110,7 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "trailroots_0": ("deadwood3", 2600),
           # tools/plants/build_boles.py: the trees' lower trunks (their full detail is in .patches files; their v lies an atlas higher)
           **{"%sbole_%d" % (sp, k): (sp, 2600) for sp in ("oak", "oakau", "beech", "beechau", "hornbeam", "hornbeamau", "maple", "mapleau", "sequoia", "radiata", "spruce", "larch", "sugi",
-                                                          "nordpine", "corsican", "olivetree", "ccypress", "umbrella", "yoshino", "tortilis", "osteo", "edulis") for k in range(3)},
+                                                          "nordpine", "corsican", "olivetree", "ccypress", "umbrella", "yoshino", "tortilis", "edulis") for k in range(3)},
           **{n: (n.split("bole")[0], 2600) for n in ("gavilanbole_0", "gavilanbole_1", "virolabole_0", "ceibabole_0", "ceibabole_1", "almendrobole_0")},
           **{"dunescotsbole_%d" % k: ("nordpine", 2600) for k in range(3)},
           # tools/plants/build_lapgear.py: what stands along the Lapland trails (one opaque atlas; far twins checked by its own check)
