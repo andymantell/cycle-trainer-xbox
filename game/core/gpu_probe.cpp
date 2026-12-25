@@ -36,9 +36,13 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no detail on the ground", "detail", [](ProbeSwitches& s) { s.detail = false; });
     add("no instanced trees", "trees", [](ProbeSwitches& s) { s.trees = false; });
     add("trunks as before (no boles of modelled bark)", "trees trunks", [](ProbeSwitches& s) { s.boles = false; });
-    add("plants in the land's shader (as before)", "plantshader trees", [](ProbeSwitches& s) { s.plantShader = false; });
-    add("plants in the land's shader (as before), 100% resolution", "plantshader", [](ProbeSwitches& s) { s.plantShader = false, s.scale = 1.0f; });
-    add("plants by a shader of their own, 100% resolution", "plantshader", [](ProbeSwitches& s) { s.scale = 1.0f; });
+    add("only the instanced plants by a short shader (as before)", "shortshader", [](ProbeSwitches& s) { s.shortShaders = kShortPlants; });
+    // (In turn, and three times: what they gain is about as much as two readings of the same can differ by.)
+    for (const char* turn : {"", ", again", ", a third time"}) {
+      const std::string at = std::string(" by a short shader, 100% resolution") + turn;
+      add(("only the instanced plants" + at).c_str(), "shortshader", [](ProbeSwitches& s) { s.shortShaders = kShortPlants, s.scale = 1.0f; });
+      add(("everything that gains" + at).c_str(), "shortshader", [](ProbeSwitches& s) { s.scale = 1.0f; });
+    }
     add("trees' shadows at full detail (as before)", "trees shadows", [](ProbeSwitches& s) { s.treeShadowLevels = 1; });
     add("trees' shadows lighter still (levels at 1/4)", "trees shadows", [](ProbeSwitches& s) { s.treeShadowLevels = 0.25f; });
     add("no boulders (the instanced rocks)", "detail rocks", [](ProbeSwitches& s) { s.boulders = false; });

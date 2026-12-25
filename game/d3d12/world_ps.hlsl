@@ -370,6 +370,7 @@ Surface blendedMaterial(float4 wa, float3 wb, float3 p, Grads g, float3 n, float
   Surface s = material(i0, p, g, n, tint, dist, i0 == 4 ? 1.0 : patchMul, floorIn);
   // (The second shows only where its height, 1 at most, comes within 0.25
   // of the first's: where it can't, it isn't read.)
+#ifndef THING_PASS  // (one photo to a triangle there: MeshLook)
   [branch] if (w1 > 0.02 && (1.0 + w1 > s.height + w0 - 0.25 || everyRead())) {
     Surface t = material(i1, p, g, n, tint, dist, i1 == 4 ? 1.0 : patchMul, floorIn);
     float top = max(s.height + w0, t.height + w1) - 0.25;
@@ -381,6 +382,7 @@ Surface blendedMaterial(float4 wa, float3 wb, float3 p, Grads g, float3 n, float
     s.ao = lerp(s.ao, t.ao, k1);
     s.height = lerp(s.height, t.height, k1);
   }
+#endif
   // Broad, soft variation so a field or a slope isn't one even colour:
   // lighter and darker in patches of tens of metres, and on grass (layer
   // 3, wa.w) lusher and drier patches as a real meadow has.
@@ -1071,6 +1073,19 @@ POut main(VOut i) {
   // (Across a pixel of the output, not of a smaller 3D picture: upscale.)
   g.dx = ddx(i.world) * upscale.x;
   g.dy = ddy(i.world) * upscale.x;
+  // (The shorter ones, for meshes that are all of a kind (renderer.cpp
+  // MeshLook), leave out what theirs never has: thing_ps the plants and all
+  // that lies on the land, land_ps the plants, world_imp_ps all of it.)
+#if defined(THING_PASS) || defined(IMPOSTOR_PASS)
+  const bool ground = false;
+#else
+  const bool ground = true;
+#endif
+#if defined(THING_PASS) || defined(LAND_PASS)
+  const bool plantsHere = false;
+#else
+  const bool plantsHere = true;
+#endif
   // A plant's cut-out first: nothing else to do where there's no leaf.
   const float2 duvx = ddx(i.uv) * upscale.x, duvy = ddy(i.uv) * upscale.x;
   // A level of detail cross-fading with the next (world.hlsli lodCut).
@@ -1082,7 +1097,7 @@ POut main(VOut i) {
 #else
   const bool impostor = false;
 #endif
-  const bool plant = i.mat >= kPlantMaterial && !impostor && plants > 0.5 && ghost <= 0.0;
+  const bool plant = plantsHere && i.mat >= kPlantMaterial && !impostor && plants > 0.5 && ghost <= 0.0;
   float4 pa = 1.0;
   [branch] if (plant) {
     pa = plantAlbedo.SampleGrad(aniso, float3(i.uv, plantSlot(i.mat - kPlantMaterial)), duvx, duvy);
@@ -1113,7 +1128,7 @@ POut main(VOut i) {
 
   float3 albedo = toLinear(i.col.rgb);
   float3 geomN = n;
-  bool photo = materials > 0.5 && i.mat > 0 && i.mat < kPlantMaterial && water < 0.5 && ghost <= 0.0;
+  bool photo = !impostor && materials > 0.5 && i.mat > 0 && i.mat < kPlantMaterial && water < 0.5 && ghost <= 0.0;
   Surface surf;
   surf.albedo = albedo, surf.n = n, surf.rough = 0.9, surf.ao = 1.0;
   float trans = 0.0;
@@ -1126,7 +1141,7 @@ POut main(VOut i) {
   // soil's slot) by how bare, the colour drawn towards the biome's bare
   // earth (further over green ground: its colour is the plants', not the
   // soil's), and in the mud towards wet mud.
-  const bool onTrail = i.uv.x > kTrailU - 8.0;
+  const bool onTrail = ground && i.uv.x > kTrailU - 8.0;
   float groove = 0.0, crease = 0.0;
   float trailBareHere = 0.0;  // the trail's bare earth here (0..1; set below)
   float floorK = 0.0;  // how much of the woodland floor covers the land here (floorCover)
@@ -1180,7 +1195,7 @@ POut main(VOut i) {
     // edge. Leaving the whole ribbon out drew a band with straight edges
     // down the trail: Xbox, volcano woods.)
     float4 floorIn = 0.0;
-    [branch] if (floorLook.w > 0.5 && i.uv.x > 1.5 && dist < 150.0) {
+    [branch] if (ground && floorLook.w > 0.5 && i.uv.x > 1.5 && dist < 150.0) {
       const float steep = smoothstep(0.75, 0.55, geomN.y);
       // (Up to the trail's bare earth, by its own ragged edge: not by the
       // Dirt weight, which the ribbon carries across its whole width and
@@ -1203,7 +1218,7 @@ POut main(VOut i) {
     // patches. Land only (2 + metres above the water in u; not the
     // trail's ribbon); fields and lone trees only out in the skirt (v 0.05
     // + 0.4 x how wooded), the block having its own walls and trees.
-    [branch] if (farLook.w > 0.5 && dist > 100.0 && i.uv.x > 1.5 && !onTrail) {
+    [branch] if (ground && farLook.w > 0.5 && dist > 100.0 && i.uv.x > 1.5 && !onTrail) {
       const bool skirt = i.uv.y > 0.02;
       const float woods = skirt ? saturate((i.uv.y - 0.05) / 0.4) : 0.0;
       const float4 look = float4(skirt ? farLook.x : 0.0, farLook.y, skirt ? farLook.z : 0.0, farLook.w);
@@ -1248,7 +1263,7 @@ POut main(VOut i) {
     // The land's own grass, under the leaves and past them (not a stone's). The trail's
     // strip (v of 1 and up) takes it too wherever it carries grass, so its edges match
     // the land beside them; its bare earth is left alone by the Dirt weight inside.
-    [branch] if (grassLook.x > 0.5 && (i.uv.x > 1.5 || i.uv.y > 0.5) &&  i.matA.w * (1.0 - floorK) > 0.25) {
+    [branch] if (ground && grassLook.x > 0.5 && (i.uv.x > 1.5 || i.uv.y > 0.5) &&  i.matA.w * (1.0 - floorK) > 0.25) {
       // (Fading out under the woodland floor by the same weight, so it
       // doesn't stop at a line where the floor's cover passes 0.75.)
       grassGround(surf, float4(i.matA.xyz, i.matA.w * (1.0 - floorK)), i.matB, i.world, geomN, toCam, dist);
@@ -1263,7 +1278,7 @@ POut main(VOut i) {
     // coordinates carry 2 + how high above it, 0 for what isn't land) is
     // darker and glossy with water, fading to merely damp further up, along
     // a line that wanders a little as real lapping water leaves it.
-    [branch] if (i.uv.x > 1.5) {  // (not a scanned boulder's occlusion, 0..1: boulderSkin)
+    [branch] if (ground && i.uv.x > 1.5) {  // (not a scanned boulder's occlusion, 0..1: boulderSkin)
       float above = i.uv.x - 2.0;
       float wander = noise2(i.world.xz * 0.35) * 0.6 + noise2(i.world.xz * 1.7) * 0.4;
       float wet = 1.0 - smoothstep(0.04, 0.22 + 0.3 * wander, above);
@@ -1288,7 +1303,7 @@ POut main(VOut i) {
     // and the sun catch on it; the wettest first in its hollows (the
     // photo's height), so a churned surface glistens in patches, not as a
     // sheet. Drier, on the ridges' tops, paler and matte.
-    [branch] if (i.uv.y > 0.5 && (i.uv.x < 0.5 || onTrail)) {
+    [branch] if (ground && i.uv.y > 0.5 && (i.uv.x < 0.5 || onTrail)) {
       // (Wetter still in the weather's rain and the morning after. But
       // only where the mud is: at the trail's edges it's as dry as the
       // ground beside it (0 there), or the gloss and the darkening

@@ -77,9 +77,15 @@ extern bool gDetailBoulders;
 // The boles round the trees near the way (tools/plants/build_boles.py: modelled bark, spreading roots) drawn or not, for
 // an A/B (--boles on|off; the probe's "trunks as before").
 extern bool gBoles;
-// The instanced plants lit by a shader of their own (d3d12/plant_ps.hlsl), or in world_ps with the land's work in it, as
-// before (--plant-shader own|land; the probe's "plants in the land's shader"). The picture is the same.
-extern bool gPlantShader;
+// Which meshes are drawn by a pixel shader with only their own kind's work in it, not world_ps (renderer.h MeshLook):
+// --short-shaders on|off or a sum of these. The picture is the same.
+enum ShortShaders {
+  kShortPlants = 1,  // the instanced plants (trees, the woods' floor, houses near by)
+  kShortThings = 2,  // the instanced models with no plant's texture: boulders, walls, far houses
+  kShortLand = 4,    // the land and all in the scenery's tiles without plants, where there is a woodland floor
+  kShortAll = 7,
+};
+extern int gShortShaders;
 // The boulders' moss, lichen and soil in world_ps (--moss on|off; the probe's
 // "boulders without moss"): read by the renderer.
 extern bool gRockMoss;
