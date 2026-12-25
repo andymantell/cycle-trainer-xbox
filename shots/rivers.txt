@@ -1,8 +1,0 @@
-moor-ride-new --bike mtb --biome moor --seed 2 --mode rolling --s 1490 --clip 240
-moor-bank-new --bike mtb --biome moor --seed 2 --mode rolling --s 1508 --look river --still on --clip 180
-moor-ride-old --rivers old --bike mtb --biome moor --seed 2 --mode rolling --s 1490 --clip 240
-moor-bank-old --rivers old --bike mtb --biome moor --seed 2 --mode rolling --s 1508 --look river --still on --clip 180
-autumn-ride-new --bike mtb --biome autumn --seed 11 --mode rolling --s 1035 --clip 240
-autumn-ride-old --rivers old --bike mtb --biome autumn --seed 11 --mode rolling --s 1035 --clip 240
-spring-bank-new --bike mtb --biome spring --seed 1 --mode rolling --s 1025 --look river --still on --clip 180
-spring-bank-old --rivers old --bike mtb --biome spring --seed 1 --mode rolling --s 1025 --look river --still on --clip 180
