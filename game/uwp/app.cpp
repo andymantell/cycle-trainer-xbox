@@ -300,40 +300,16 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     double dynFrom = 0;
     float dynGpu = 0;
     int dynFrames = 0, dynMissed = 0;  // dynMissed: frames in the window that missed a vblank
-    constexpr float kDynDown = 15.0f, kDynUp = 11.5f, kDynFar = 18.0f;
-    // The sizes it steps through; the last is the smallest a heavy place
-    // gets (take 0.6 out for 70% as before). With temporal upscaling 60%
-    // kept 93 to 97% of the fine detail of 70% (Xbox pictures, 8b901e1).
-    constexpr float kDynSizes[] = {1.0f, 0.85f, 0.7f, 0.6f};
-    auto dynStep = [&](float from, int by) {  // the size so many steps down (or, below 0, up) from this one
-      const float least = renderer.upscaling() ? 0.6f : 0.7f;  // (only stretched, 70% is soft enough)
-      float at = from;
-      for (; by > 0; by--) {
-        float next = at;
-        for (float z : kDynSizes)
-          if (z < at - 0.01f && z > least - 0.01f) {
-            next = z;
-            break;
-          }
-        at = next;
-      }
-      for (; by < 0; by++) {
-        float next = gfx.renderScale;
-        for (float z : kDynSizes)
-          if (z > at + 0.01f) next = std::min(next, z);
-        at = std::max(at, next);
-      }
-      return at;
-    };
+    constexpr float kDynMin = 0.7f, kDynStep = 0.15f, kDynDown = 15.0f, kDynUp = 11.5f, kDynFar = 18.0f;
     // Every size it can step to made now, while the game loads, and kept
     // (the renderer keeps each size's targets once made): making one the
     // first time it was reached took 100-190 ms mid-ride (the 114 ms frame
     // in Alpine's village, tour 9cec8b1). A ride that works hard reaches
     // them all anyway, so this holds no more memory than one does. (Each is
     // about 75 to 150 MB, reckoned from its targets' sizes, of the 5 GB a
-    // game has.)
-    for (float sc = gfx.renderScale, z = dynStep(sc, 1); z < sc - 0.01f; sc = z, z = dynStep(sc, 1))
-      if (!renderer.setQuality(gfx.shadowMap, z, gfx.msaa, &err)) log("quality: " + err);
+    // game has: so three sizes, not four.)
+    for (float sc = gfx.renderScale - kDynStep; sc > kDynMin - 0.05f; sc -= kDynStep)
+      if (!renderer.setQuality(gfx.shadowMap, std::max(kDynMin, sc), gfx.msaa, &err)) log("quality: " + err);
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) log("quality: " + err);
     loadMark("dynamic resolution's targets");
     // The pipelines and the gigabyte of textures, now that every target is made and the small files are read; and the
@@ -765,7 +741,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           // or a new stage): two steps, so it isn't 30 fps for 6 s while
           // it walks down (Rainforest's first stop, tour 0.1.378: 7 s at
           // 31 fps, scale still 84% on average).
-          if (avg > kDynDown) next = dynStep(dynScale, avg > kDynFar ? 2 : 1);
+          if (avg > kDynDown) next = std::max(kDynMin, dynScale - (avg > kDynFar ? 2 : 1) * kDynStep);
           // The GPU's time no longer counts what runs on the compute queue
           // alongside the main one (Renderer::asyncCompute), which can still
           // make frames miss a vblank (0.1.416 tour, async on: Autumn's muddy
@@ -773,14 +749,14 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           // none up while any missed, and a step down while one in ten do and
           // the GPU isn't clearly idle (CPU hitches alone shouldn't blur it).
           const bool missing = dynMissed * 10 >= dynFrames;
-          if (avg <= kDynDown && missing && avg > kDynUp) next = dynStep(dynScale, 1);
+          if (avg <= kDynDown && missing && avg > kDynUp) next = std::max(kDynMin, dynScale - kDynStep);
           // Up only if the step's own cost (the GPU's time goes nearly as the
           // pixels) still leaves it under kDynUp: otherwise a place at ~12 ms
           // full size went up, then down, up again, every few seconds (each
           // change started the antialiasing's history afresh: a flash of
           // shimmering edges over the whole picture; Andy 2026-12-17, the
           // moor at 12.1 ms. With temporal upscaling the history carries on.)
-          const float up = dynStep(dynScale, -1);
+          const float up = std::min(gfx.renderScale, dynScale + kDynStep);
           const float upCost = avg * (up * up) / std::max(dynScale * dynScale, 0.01f);
           if (avg < kDynUp && upCost < kDynUp && renderer.gpuTimes().worst < 15 * per && dynMissed == 0) next = up;
           if (std::fabs(next - dynScale) > 0.01f) {
