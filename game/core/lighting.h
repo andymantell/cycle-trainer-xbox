@@ -52,6 +52,11 @@ extern float gSoftShadows;
 // where it doesn't. Their strength, 1 as made; 0 (--cloud-beams off): that air
 // evenly lit, as before.
 extern float gCloudBeams;
+// Rough surfaces lit as rough (world_ps roughLay): earth, rock and moss
+// throw light back the way it came, so they are flatter with the sun behind
+// the rider and darker against it; and moss's fibres catch light at its
+// edges. How rough, 1 as made; 0 (--rough-light off): all evenly matt, as before.
+extern float gRoughLight;
 // The woodland floor (world_ps floorCover; GroundLook floorA): leaf litter
 // and needles laid over the land under the canopy. On by default; --floor
 // off: as before.
