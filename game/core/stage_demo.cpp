@@ -751,6 +751,7 @@ StageShot StageDemo::shot(int w, int h) {
     gDetailBoulders = sw.boulders && o_.boulders;
     gBoles = sw.boles && o_.boles;
     gShortShaders = sw.shortShaders & o_.shortShaders;
+    gGroundCost = sw.groundCost;
     gRockMoss = sw.rockMoss && o_.moss;
     gContactShadows = sw.contact || o_.contact;
     gFarCover = sw.farCover && o_.farCover;

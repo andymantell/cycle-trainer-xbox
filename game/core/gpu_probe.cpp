@@ -47,6 +47,15 @@ const std::vector<ProbeConfig>& probeConfigs() {
       add(("and the land" + at).c_str(), "shortshader", [](ProbeSwitches& s) { s.shortShaders = kShortPlants | kShortLand, s.scale = 1.0f; });
       add(("everything" + at).c_str(), "shortshader", [](ProbeSwitches& s) { s.scale = 1.0f; });
     }
+    // What keeping the finished ground in memory could save, at best (timing only: the picture is wrong).
+    // (Three times round, as the woods' readings wander by half a millisecond.)
+    for (const char* turn : {"", ", again", ", third"}) {
+      add((std::string("ground worked out every frame, 100% resolution") + turn).c_str(), "groundcost", [](ProbeSwitches& s) { s.scale = 1.0f; });
+      add((std::string("ground looked up (timing only), 100% resolution") + turn).c_str(), "groundcost", [](ProbeSwitches& s) { s.groundCost = 2, s.scale = 1.0f; });
+      add((std::string("ground for free (timing only), 100% resolution") + turn).c_str(), "groundcost", [](ProbeSwitches& s) { s.groundCost = 1, s.scale = 1.0f; });
+    }
+    add("ground looked up (timing only)", "groundcost", [](ProbeSwitches& s) { s.groundCost = 2; });
+    add("ground for free (timing only)", "groundcost", [](ProbeSwitches& s) { s.groundCost = 1; });
     add("trees' shadows at full detail (as before)", "trees shadows", [](ProbeSwitches& s) { s.treeShadowLevels = 1; });
     add("trees' shadows lighter still (levels at 1/4)", "trees shadows", [](ProbeSwitches& s) { s.treeShadowLevels = 0.25f; });
     add("no boulders (the instanced rocks)", "detail rocks", [](ProbeSwitches& s) { s.boulders = false; });

@@ -88,6 +88,9 @@ enum ShortShaders {
   kShortAll = 31,
 };
 extern int gShortShaders;
+// Timing only (the probe's "ground" rows; the picture is wrong): 0 the land as
+// it is, 1 its surface for free, 2 looked up as if kept in memory.
+extern int gGroundCost;
 // The boulders' moss, lichen and soil in world_ps (--moss on|off; the probe's
 // "boulders without moss"): read by the renderer.
 extern bool gRockMoss;

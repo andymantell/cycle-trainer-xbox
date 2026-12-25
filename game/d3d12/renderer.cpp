@@ -85,6 +85,10 @@
 #include "plant_ps.h"
 #include "thing_ps.h"
 #include "land_ps.h"
+#include "land_free_ps.h"
+#include "land_ready_ps.h"
+#include "world_free_ps.h"
+#include "world_ready_ps.h"
 #include "world_imp_long_ps.h"
 #include "detail_depth_vs.h"
 #include "particle_ps.h"
@@ -1457,7 +1461,7 @@ void Renderer::tidyWorldPipelines() {
     for (auto it = b.begin(); it != b.end();) it = a.count(it->first) ? std::next(it) : b.erase(it);
   };
   for (auto* m : {&worldPso_, &worldOpaquePso_, &prepassPso_, &worldEqPso_, &impostorPso_, &grassPso_, &swardPso_, &detailPso_,
-                  &detailPrepassPso_, &detailEqPso_, &morphPso_, &morphPrepassPso_, &morphEqPso_, &impostorLongPso_})
+                  &detailPrepassPso_, &detailEqPso_, &morphPso_, &morphPrepassPso_, &morphEqPso_, &impostorLongPso_, &groundCostPso_[0][0], &groundCostPso_[0][1], &groundCostPso_[1][0], &groundCostPso_[1][1]})
     drop(*m);
   pair(prepassPso_, worldEqPso_);
   pair(detailPrepassPso_, detailEqPso_);
@@ -1549,6 +1553,14 @@ void Renderer::addWorldPipelines(int samples) {
       D3D12_GRAPHICS_PIPELINE_STATE_DESC sh = e;
       sh.PS = shortShader(l);
       pipes_.add(sh, &worldEqShort_[int(l)][samples], "world's short pipeline (after the pre-pass)", false);
+    }
+    // For timing: the ground free, or looked up (gGroundCost).
+    for (int c = 0; c < 2; c++) {
+      D3D12_GRAPHICS_PIPELINE_STATE_DESC sh = e;
+      sh.PS = c ? code(g_world_ready_ps, sizeof g_world_ready_ps) : code(g_world_free_ps, sizeof g_world_free_ps);
+      pipes_.add(sh, &groundCostPso_[c][0][samples], "ground timing pipeline (mixed)", false);
+      sh.PS = c ? code(g_land_ready_ps, sizeof g_land_ready_ps) : code(g_land_free_ps, sizeof g_land_free_ps);
+      pipes_.add(sh, &groundCostPso_[c][1][samples], "ground timing pipeline (land)", false);
     }
     // What is between poses: all three again with its own vertex shaders.
     D3D12_GRAPHICS_PIPELINE_STATE_DESC m = d;
@@ -5433,7 +5445,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         bool set = false;
         for (const SceneDraw& sd : sceneDraws_) {
           if (sd.ghost || sd.morph || shortBy(worldEqShort_, sd.look, false) != k) continue;
-          if (!set) list_->SetPipelineState((k ? worldEqShort_[k] : worldEqPso_)[s].Get()), set = true;
+          if (!set) {
+            ID3D12PipelineState* p = (k ? worldEqShort_[k] : worldEqPso_)[s].Get();
+            if (gGroundCost > 0 && (k == 0 || k == int(MeshLook::Land)))
+              if (ID3D12PipelineState* t = groundCostPso_[gGroundCost - 1][k ? 1 : 0][s].Get()) p = t;
+            list_->SetPipelineState(p), set = true;
+          }
           put(sd);
         }
       }
@@ -5447,9 +5464,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
       // (For timing: what each shader really drew, in the log when the switch changes.)
       static int said = -1;
-      if (said != gShortShaders * 1000 + int(sceneDraws_.size() > 0)) {
-        said = gShortShaders * 1000 + int(sceneDraws_.size() > 0);
-        std::string line = "short shaders " + std::to_string(gShortShaders) + ", draws (thousand triangles) by the long one, plants', things', land's:";
+      const int saying = (gGroundCost * 100 + gShortShaders) * 1000 + int(sceneDraws_.size() > 0);
+      if (said != saying) {
+        said = saying;
+        std::string line = "ground timing " + std::to_string(gGroundCost) + (gGroundCost > 0 && !(groundCostPso_[gGroundCost - 1][0][s] && groundCostPso_[gGroundCost - 1][1][s]) ? " (NOT READY)" : "") + ", short shaders " + std::to_string(gShortShaders) + ", draws (thousand triangles) by the long one, plants', things', land's:";
         for (int k = 0; k < kLooks; k++) {
           int draws = 0, detail = 0;
           long tris = 0;

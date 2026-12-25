@@ -14,6 +14,7 @@ bool gTreesNew = true;
 bool gDetailBoulders = true;
 bool gBoles = true;
 int gShortShaders = kShortAll;
+int gGroundCost = 0;
 bool gRockMoss = true;
 float gDetailReach = 1;
 float gDetailNear = kDetailNear, gDetailLite = kDetailLite;

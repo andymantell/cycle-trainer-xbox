@@ -779,6 +779,7 @@ class Renderer {
   // sample count: the instanced things' over the pre-pass and without it,
   // the world's and the animals' over it. (Mixed: none, world_ps.)
   std::map<int, Com<ID3D12PipelineState>> detailShort_[kLooks], detailEqShort_[kLooks], worldEqShort_[kLooks], morphEqShort_[kLooks];
+  std::map<int, Com<ID3D12PipelineState>> groundCostPso_[2][2];  // (for timing, core/detail.h gGroundCost: free, looked up; by mixed meshes, land)
   std::map<int, Com<ID3D12PipelineState>> impostorLongPso_;  // (for timing: the impostors' as it was)
   Com<ID3D12PipelineState> detailDepthPso_;  // the shadow maps' (drawn as they come)
   Com<ID3D12PipelineState> canopyDetailPso_;  // the canopy map's, for the instanced trees
