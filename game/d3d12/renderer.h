@@ -589,6 +589,16 @@ class Renderer {
   bool skyFieldValid_ = false;
   Vector3 skyAt_{};   // where the grid in use is centred (a canopyAt_)
   int skyStep_ = -1;  // the step under way (-1: none)
+  // The parts of the grid to trace this time, one a step (the first point's
+  // column and row, how many of each), and how far the rest is moved over
+  // from the grid in use (points; 0, 0: nothing is kept).
+  struct SkyPart { int x, z, w, h; };
+  std::vector<SkyPart> skyParts_;
+  int skyMovedX_ = 0, skyMovedZ_ = 0;
+  // How much longer than the frames round it a frame of each step takes on
+  // the GPU (ms, for the log): each frame slot's step, the plain frames' mean.
+  int skyStepOf_[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
+  float skyPlain_ = 0, skyStepMs_[16] = {};
   Com<ID3D12Resource> shafts_;  // the light shafts, half size (shafts_ps)
   // The water pass: copies of the scene's light and aux target as they
   // were before the water (what's under it), its pipeline, and the water
